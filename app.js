@@ -223,6 +223,7 @@ o=tanh4(pow(o/100.0,vec4(1.6)));gl_FragColor=o*1.5;}`
 
 let inputs = []
 let docs = []          // [{ n, label, note }]
+let signingAutoOpened = false // the sign step opened DocuSign by itself once already
 let steps = []         // [{ kind: 'form' }, { kind: 'sign' }?, { kind: 'finish' }]
 let current = 0
 let signed = false     // the documents are signed: the API asked DocuSign and it said completed
@@ -353,6 +354,12 @@ function updateSide() {
     }
     // HR's preview walks every step without signing; the candidate must sign first.
     $('next').disabled = !signed && !PREVIEW
+    // The documents open on arrival, once per visit: a person who left DocuSign, or saw it
+    // fail, reopens it with the button rather than having it spring back at them.
+    if (!signed && !PREVIEW && !signingAutoOpened && !$('ds-host').firstChild) {
+      signingAutoOpened = true
+      startSigning()
+    }
     return
   }
   $('side-title').textContent = 'Declaration'

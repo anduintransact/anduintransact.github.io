@@ -117,10 +117,12 @@ button { font: inherit; }
 .panel { width: 100%; }
 .ds-note { max-width: 720px; margin: 0 auto; font-size: 13px; line-height: 20px; color: var(--fg-muted); padding: 40px 0; text-align: center; }
 .ds-note:empty { display: none; }
-/* DocuSign's signing view: its frame fills the paper. */
+/* DocuSign's signing view. docusign.js gives its frame an inline `height: 100%` (min 400px)
+   and warns when the host does not fit the window, so the host gets a definite height: the
+   window less the top bar (56px) and the canvas padding (2 × 32px). */
 #ds-host { max-width: 900px; margin: 0 auto; }
-#ds-host:not(:empty) { min-height: 640px; background: #fff; box-shadow: var(--shadow-page); }
-#ds-host iframe { display: block; width: 100%; min-height: 640px; border: 0; }
+#ds-host:not(:empty) { height: calc(100dvh - 120px); min-height: 480px; background: #fff; box-shadow: var(--shadow-page); }
+#ds-host iframe { display: block; border: 0; }
 
 .side { flex: none; width: 360px; background: #fff; border-left: 1px solid var(--border-hairline); display: flex; flex-direction: column; }
 .side-body { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
@@ -238,6 +240,7 @@ button { font: inherit; }
   .stage { overflow: auto; }
   .stage-form { flex: none; display: block; }
   .canvas { overflow: visible; padding: 16px; }
+  #ds-host:not(:empty) { height: calc(100dvh - 88px); }
   .side { width: auto; border-left: 0; border-top: 1px solid var(--border-hairline); }
   .side-body { overflow: visible; padding: 20px 16px; }
   .side-foot { position: sticky; bottom: 0; background: #fff; padding: 12px 16px; }
