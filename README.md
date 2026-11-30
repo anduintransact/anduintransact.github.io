@@ -14,7 +14,6 @@ e-mail matched, from the onboarding API, and goes back there on submit.
 | `app.js` | The gate (with the sign-in page's aurora), the questions, the documents signed in DocuSign's Focused View, the declaration's signature dialog, the submit, the done screen. |
 | `style.css` | The design handoff "onboarding portal (2a)": Anduin tokens, top bar with step progress, document canvas and action panel. |
 | `assets/anduin-logo.png` | The Anduin logo in the header, a copy of `hivefin-app/public/anduin-padded-logo.png`. |
-| `vendor/fonts/` | Qwigley, Kristi, Caveat, Zeyada (SIL Open Font License, `OFL.txt`) and Homemade Apple (Apache 2.0, `LICENSE-HomemadeApple.txt`): the styles offered for a typed signature. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 
 The source of truth is `onboarding/site/` in the HiveFin repository; this repository is

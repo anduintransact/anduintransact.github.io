@@ -2,8 +2,8 @@
  * The pre-boarding page. The link is `https://anduintransact.github.io/#<token>`: the token
  * stays in the fragment, which the browser never sends to the host, and goes to the API in a
  * header. The page draws itself from what `GET /state` answers: the e-mail gate first, then
- * the questions, then the documents signed in DocuSign, and a last step where the person signs
- * the declaration of their answers and submits.
+ * the questions, then the documents signed in DocuSign, and a last step where the person
+ * reviews their answers, ticks the confirmation and submits.
  *
  * The layout is the design handoff "onboarding portal (2a)": a top bar with the step
  * progress, the work on a grey canvas to the left, and an action panel to the right that
@@ -219,17 +219,15 @@ o=tanh4(pow(o/100.0,vec4(1.6)));gl_FragColor=o*1.5;}`
   return () => { cancelAnimationFrame(raf); if (ro) ro.disconnect() }
 }
 
-// ---- the steps: the questions, the documents (in DocuSign), the declaration --------------------
+// ---- the steps: the questions, the documents (in DocuSign), the review ------------------------
 
 let inputs = []
 let docs = []          // [{ n, label, note }]
+let specs = {}         // key → the question as the server described it, pattern included
 let signingAutoOpened = false // the sign step opened DocuSign by itself once already
 let steps = []         // [{ kind: 'form' }, { kind: 'sign' }?, { kind: 'finish' }]
 let current = 0
 let signed = false     // the documents are signed: the API asked DocuSign and it said completed
-let signature = null   // the declaration's signature (drawn or typed), a PNG data URL
-let method = 'drawn'   // how `signature` was made: 'drawn' | 'typed'
-let signatureAt = null // when it was made, shown as "Signed October 25, 2026"
 let displayName = ''
 let startDate = null
 let submitted = false
@@ -275,6 +273,7 @@ function renderForm(state) {
     if (fields.length === 0) continue
     sections.appendChild(el('section', {}, [el('h2', { text: step.label }), el('div', { class: 'grid' }, fields.map((f) => fieldBlock(f, state.draft || {})))]))
   }
+  specs = Object.fromEntries(state.fields.map((f) => [f.key, f]))
   inputs = Array.from(sections.querySelectorAll('input[data-key]'))
   inputs.forEach((i) => i.addEventListener('input', () => { saveDraftSoon(); updateSubmit() }))
   // Leaving a field saves at once; the draft the server holds is where we start from.
@@ -298,17 +297,50 @@ function renderForm(state) {
   go(0)
 }
 
-/** Each document by name in the signing step's panel, with HR's note when there is one. */
+/**
+ * Each document by name in the signing step's panel: a ? beside the name opens HR's note when
+ * there is one, and a download button fetches the PDF to read offline.
+ */
 function renderSignDocs() {
   const host = $('sign-docs')
   host.textContent = ''
   for (const d of docs) {
-    host.appendChild(el('div', { class: 'doc-name' }, [icon('file', 15), d.label]))
-    if (!d.note) continue
-    const about = el('div', { class: 'about', hidden: true }, d.note.split(/\n\s*\n/).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => el('p', { text: t })))
-    const toggle = el('button', { type: 'button', class: 'linkb', 'aria-expanded': 'false' }, [icon('help', 15), "What's this document?"])
-    toggle.addEventListener('click', () => { about.hidden = !about.hidden; toggle.setAttribute('aria-expanded', String(!about.hidden)) })
-    host.append(toggle, about)
+    const row = el('div', { class: 'doc-name' }, [icon('file', 15), el('span', { text: d.label })])
+    host.appendChild(row)
+    if (d.note) {
+      const about = el('div', { class: 'about', hidden: true }, d.note.split(/\n\s*\n/).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => el('p', { text: t })))
+      const toggle = el('button', { type: 'button', class: 'icon-btn', 'aria-expanded': 'false', 'aria-label': "What's this document?", title: "What's this document?" }, [icon('help', 15)])
+      toggle.addEventListener('click', () => { about.hidden = !about.hidden; toggle.setAttribute('aria-expanded', String(!about.hidden)) })
+      row.appendChild(toggle)
+      host.appendChild(about)
+    }
+    // HR's preview has no session to fetch with.
+    if (!PREVIEW) {
+      const download = el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Download ${d.label} (PDF)`, title: 'Download PDF' }, [icon('download', 15)])
+      download.addEventListener('click', () => downloadDocument(d, download))
+      row.appendChild(download)
+    }
+  }
+}
+
+/** The document as DocuSign holds it now, saved through a blob so the session header goes along. */
+async function downloadDocument(d, button) {
+  button.disabled = true
+  $('status').textContent = ''
+  try {
+    const res = await fetch(`${API}/doc/${d.n}`, { headers: headers(false) })
+    if (res.status === 401) { sessionExpired(); return }
+    if (!res.ok) throw new Error(String(res.status))
+    const url = URL.createObjectURL(await res.blob())
+    const a = el('a', { href: url, download: `${d.label}.pdf` })
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  } catch {
+    $('status').textContent = 'Could not download the document, please try again.'
+  } finally {
+    button.disabled = false
   }
 }
 
@@ -362,7 +394,7 @@ function updateSide() {
     }
     return
   }
-  $('side-title').textContent = 'Declaration'
+  $('side-title').textContent = 'Review and submit'
   const list = $('checklist')
   list.textContent = ''
   const row = (k, name, done) => {
@@ -372,16 +404,10 @@ function updateSide() {
   }
   row(1, 'Your details', inputs.every((i) => !i.required || i.value.trim() !== ''))
   if (docs.length) row(2, docs.length === 1 ? docs[0].label : `${docs.length} documents signed in DocuSign`, signed)
-  $('sig-unsigned').hidden = !!signature
-  $('sig-signed').hidden = !signature
-  if (signature) {
-    $('sig-preview').src = signature
-    $('signed-on').textContent = 'Signed ' + dayOf(signatureAt || new Date())
-  }
   updateSubmit()
 }
 
-/** The answers as the person will declare them, read-only, in the order they were asked. */
+/** The answers to review, read-only, in the order they were asked. */
 function renderSummary() {
   const host = $('summary')
   host.textContent = ''
@@ -401,10 +427,10 @@ function updateProgress() {
   })
 }
 
-/** "Submit" waits for every required answer, the signature and the consent. */
+/** "Submit" waits for every required answer and the consent. */
 function updateSubmit() {
   const filled = inputs.every((i) => !i.required || i.value.trim() !== '')
-  $('submit').disabled = PREVIEW || !filled || !signature || !$('consent').checked
+  $('submit').disabled = PREVIEW || !filled || !$('consent').checked
 }
 $('consent').addEventListener('change', updateSubmit)
 
@@ -412,15 +438,50 @@ $('back').addEventListener('click', () => go(current - 1))
 $('next').addEventListener('click', () => {
   if ($('next').disabled) return
   if (steps[current].kind === 'form' && !PREVIEW) {
-    // Every required answer before moving on: the last step declares them.
-    const missing = {}
-    for (const i of inputs) if (i.required && !i.value.trim()) missing[i.getAttribute('data-key')] = 'Please fill this in.'
-    if (Object.keys(missing).length) { showErrors(missing); $('status').textContent = 'Please answer the highlighted questions.'; return }
+    // Every answer checked before moving on, as the server will check it at submit: a bad
+    // one found only then would send the person back here after they had signed.
+    const errors = checkAnswers()
+    if (Object.keys(errors).length) { showErrors(errors); $('status').textContent = 'Please check the highlighted questions.'; return }
     showErrors({})
     saveDraft()
   }
   go(current + 1)
 })
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Today on the person's own calendar, as YYYY-MM-DD. */
+function todayIso() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function isRealDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(s + 'T00:00:00Z')
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+/**
+ * The server's checks (validate.ts `checkValues`), run here with the patterns the server sent,
+ * so a wrong answer is flagged on this step. The server checks again at submit regardless.
+ */
+function checkAnswers() {
+  const errors = {}
+  const today = todayIso()
+  for (const i of inputs) {
+    const key = i.getAttribute('data-key')
+    const f = specs[key]
+    if (!f) continue
+    const v = i.value.trim()
+    if (!v) { if (!f.optional) errors[key] = 'Please fill this in.'; continue }
+    if (v.length > f.max_length) { errors[key] = `At most ${f.max_length} characters`; continue }
+    if (f.type === 'date') {
+      if (!isRealDate(v)) { errors[key] = 'Enter a valid date'; continue }
+      if (v > today) { errors[key] = 'The date cannot be in the future'; continue }
+    }
+    if (f.type === 'email' && !EMAIL_RE.test(v)) { errors[key] = 'Enter a valid e-mail address'; continue }
+    if (f.pattern && !new RegExp(f.pattern.source, f.pattern.flags).test(v)) errors[key] = f.pattern.message
+  }
+  return errors
+}
 
 // Draft: saved a few seconds after typing stops, when a field is left, and when the tab is
 // hidden, so closing it loses nothing. Only what changed is sent: the API counts every call,
@@ -546,172 +607,6 @@ async function checkSigned() {
   updateProgress()
 }
 
-// ---- the signature dialog: the declaration's signature, drawn or typed ----------------------
-
-const veil = $('veil')
-const pad = $('sig')
-const ctx = pad.getContext('2d')
-const INK = '#0d3b8c'
-let drawing = false
-let dirty = false
-
-function sizeCanvas() {
-  const ratio = window.devicePixelRatio || 1
-  const rect = pad.getBoundingClientRect()
-  pad.width = Math.round(rect.width * ratio)
-  pad.height = Math.round(rect.height * ratio)
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.scale(ratio, ratio)
-  ctx.lineWidth = 2
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.strokeStyle = INK
-  dirty = false
-}
-function openPad() {
-  if (PREVIEW) return
-  veil.classList.add('open')
-  if (!$('sig-name').value) $('sig-name').value = plainName(displayName)
-  renderStyles()
-  showTab(tab)
-}
-function closePad() { veil.classList.remove('open') }
-$('sig-open').addEventListener('click', openPad)
-$('sig-again').addEventListener('click', openPad)
-
-// --- typed: the name in a script font, drawn to a PNG like the pad's ---------------------
-const STYLES = [
-  { id: 'qwigley', family: 'Sig Qwigley', label: 'Style 1' },
-  { id: 'kristi', family: 'Sig Kristi', label: 'Style 2' },
-  { id: 'caveat', family: 'Sig Caveat', label: 'Style 3' },
-  { id: 'apple', family: 'Sig Apple', label: 'Style 4' },
-  { id: 'zeyada', family: 'Sig Zeyada', label: 'Style 5' },
-]
-let tab = 'draw'
-let styleId = STYLES[0].id
-
-/** The name without diacritics, the way a Vietnamese name is signed on an English letter. */
-function plainName(name) {
-  return name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').trim()
-}
-
-function showTab(which) {
-  tab = which
-  $('tab-draw').classList.toggle('current', tab === 'draw')
-  $('tab-type').classList.toggle('current', tab === 'type')
-  $('tab-draw').setAttribute('aria-selected', String(tab === 'draw'))
-  $('tab-type').setAttribute('aria-selected', String(tab === 'type'))
-  $('pane-draw').hidden = tab !== 'draw'
-  $('pane-type').hidden = tab !== 'type'
-  if (tab === 'draw') sizeCanvas()
-  else $('sig-name').focus()
-}
-$('tab-draw').addEventListener('click', () => showTab('draw'))
-$('tab-type').addEventListener('click', () => showTab('type'))
-
-function renderStyles() {
-  const name = $('sig-name').value.trim() || 'Your name'
-  const host = $('styles')
-  host.textContent = ''
-  for (const s of STYLES) {
-    const button = el('button', { type: 'button', class: 'style' + (s.id === styleId ? ' current' : ''), role: 'radio', 'aria-checked': String(s.id === styleId) }, [
-      el('span', { class: 'sample', text: name }), el('span', { class: 'which', text: s.label }),
-    ])
-    button.querySelector('.sample').style.fontFamily = `'${s.family}', cursive`
-    button.addEventListener('click', () => { styleId = s.id; renderStyles() })
-    host.appendChild(button)
-  }
-}
-$('sig-name').addEventListener('input', renderStyles)
-
-/** The typed name as a PNG data URL, sized to the text, transparent background. */
-async function typedSignature(name, family) {
-  const size = 96
-  // Regular weight, spelled out: a browser must not synthesise bold for a single-weight face.
-  const font = `400 ${size}px '${family}', cursive`
-  try { await document.fonts.load(font, name) } catch { /* the fallback font draws instead */ }
-  const c = document.createElement('canvas')
-  const g = c.getContext('2d')
-  g.font = font
-  const m = g.measureText(name)
-  const pad = size * 0.25
-  c.width = Math.ceil(m.width + pad * 2)
-  c.height = Math.ceil(size * 1.5)
-  g.font = font
-  g.fillStyle = INK
-  g.textBaseline = 'alphabetic'
-  g.fillText(name, pad, size * 1.05)
-  return c.toDataURL('image/png')
-}
-
-function point(e) {
-  const r = pad.getBoundingClientRect()
-  return { x: e.clientX - r.left, y: e.clientY - r.top }
-}
-pad.addEventListener('pointerdown', (e) => {
-  pad.setPointerCapture(e.pointerId)
-  drawing = true
-  const p = point(e)
-  ctx.beginPath()
-  ctx.moveTo(p.x, p.y)
-})
-pad.addEventListener('pointermove', (e) => {
-  if (!drawing) return
-  const p = point(e)
-  ctx.lineTo(p.x, p.y)
-  ctx.stroke()
-  dirty = true
-})
-pad.addEventListener('pointerup', () => { drawing = false })
-pad.addEventListener('pointercancel', () => { drawing = false })
-$('clear').addEventListener('click', sizeCanvas)
-$('cancel').addEventListener('click', closePad)
-veil.addEventListener('click', (e) => { if (e.target === veil) closePad() })
-$('apply').addEventListener('click', async () => {
-  const status = $('pad-status')
-  let next
-  if (tab === 'draw') {
-    if (!dirty) { status.textContent = 'Please sign in the box first.'; return }
-    next = trimmedPad()
-    method = 'drawn'
-  } else {
-    const name = $('sig-name').value.trim()
-    if (!name) { status.textContent = 'Please type your name first.'; return }
-    const style = STYLES.find((s) => s.id === styleId) || STYLES[0]
-    next = await typedSignature(name, style.family)
-    method = 'typed'
-  }
-  status.textContent = ''
-  signature = next
-  signatureAt = new Date()
-  closePad()
-  updateSide()
-})
-
-/** The drawing cropped to its ink, with a small margin, so the declaration shows it tight. */
-function trimmedPad() {
-  const w = pad.width, h = pad.height
-  const data = ctx.getImageData(0, 0, w, h).data
-  let minX = w, minY = h, maxX = -1, maxY = -1
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (data[(y * w + x) * 4 + 3] > 0) {
-      if (x < minX) minX = x
-      if (x > maxX) maxX = x
-      if (y < minY) minY = y
-      if (y > maxY) maxY = y
-    }
-  }
-  if (maxX < 0) return pad.toDataURL('image/png')
-  const margin = Math.round(Math.min(w, h) * 0.04)
-  const sx = Math.max(0, minX - margin), sy = Math.max(0, minY - margin)
-  const sw = Math.min(w, maxX + margin + 1) - sx, sh = Math.min(h, maxY + margin + 1) - sy
-  const c = document.createElement('canvas')
-  c.width = sw
-  c.height = sh
-  c.getContext('2d').drawImage(pad, sx, sy, sw, sh, 0, 0, sw, sh)
-  return c.toDataURL('image/png')
-}
-
 // ---- submit ---------------------------------------------------------------------------------
 
 function showErrors(errors) {
@@ -757,12 +652,11 @@ $('form').addEventListener('submit', async (e) => {
     $('status').textContent = 'Please sign the documents before submitting.'
     return
   }
-  if (!signature) { status.textContent = 'Please sign the declaration first.'; return }
   if (!$('consent').checked) { status.textContent = 'Please tick the confirmation before submitting.'; return }
   submit.disabled = true
   try {
     const res = await call('POST', '/submit', {
-      values: collect(), signature_png: signature, signature_method: method, consent: true,
+      values: collect(), consent: true,
     })
     if (res.ok) {
       clearTimeout(timer)
