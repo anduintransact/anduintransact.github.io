@@ -7,13 +7,15 @@
 <meta name="referrer" content="no-referrer">
 <!--
   Everything the page runs comes from this origin, and the only place it may call is the
-  onboarding project's API named in api-base. PDF.js is vendored under vendor/ so no
-  third-party host serves script to a page people sign on. (frame-ancestors cannot be set
-  from a meta tag; the page is framed on purpose by HiveFin's invite dialog for its preview.
-  That frame must not be sandboxed without allow-same-origin: an opaque origin makes 'self'
-  match nothing and the script is refused.)
+  onboarding project's API named in api-base. DocuSign is the one third party allowed: the
+  documents are signed in DocuSign's own signing view, framed here (Focused View), and that
+  view only runs through DocuSign's script, served by DocuSign. Its demo hosts are listed;
+  going live swaps them for js.docusign.com, apps.docusign.com and www.docusign.net.
+  (frame-ancestors cannot be set from a meta tag; the page is framed on purpose by HiveFin's
+  invite dialog for its preview. That frame must not be sandboxed without allow-same-origin:
+  an opaque origin makes 'self' match nothing and the script is refused.)
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; font-src 'self'; connect-src https://xecrgruemilgdimrbgec.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://js-d.docusign.com; style-src 'self'; frame-src https://apps-d.docusign.com https://demo.docusign.net; img-src 'self' data:; font-src 'self'; connect-src https://xecrgruemilgdimrbgec.supabase.co https://js-d.docusign.com https://apps-d.docusign.com; base-uri 'none'; form-action 'none'">
 <meta name="api-base" content="https://xecrgruemilgdimrbgec.supabase.co/functions/v1/form">
 <title>New hire onboarding — Anduin</title>
 <link rel="stylesheet" href="style.css">
@@ -24,8 +26,6 @@
   <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
@@ -78,13 +78,20 @@
     </div>
   </div>
 
-  <!-- The steps: the document canvas on the left, the action panel on the right. -->
+  <!-- The steps: the work on the canvas to the left, the action panel to the right. -->
   <div id="form-wrap" class="stage" hidden>
     <form id="form" class="stage-form" novalidate>
       <div class="canvas" id="canvas">
-        <div id="panels"></div>
         <div class="panel" id="panel-form" hidden>
           <div id="sections"></div>
+        </div>
+        <!-- DocuSign's signing view is mounted into ds-host. -->
+        <div class="panel" id="panel-sign" hidden>
+          <p class="ds-note" id="ds-note"></p>
+          <div id="ds-host"></div>
+        </div>
+        <div class="panel" id="panel-finish" hidden>
+          <section><h2>What you are declaring</h2><dl class="summary" id="summary"></dl></section>
         </div>
       </div>
       <aside class="side">
@@ -92,26 +99,32 @@
           <div class="eyebrow" id="side-step"></div>
           <div class="side-title" id="side-title"></div>
 
-          <div id="side-doc" hidden>
+          <div id="side-sign" hidden>
             <div class="pill-row"><span class="pill" id="pill"><span class="dot"></span><span id="pill-text">Not signed yet</span></span></div>
-            <p class="help">Read the document, then click Sign here on it to sign. You can download it to read offline.</p>
-            <!-- Filled per document by the script: "What's this document?" and "Download PDF". -->
-            <div class="links"></div>
+            <p class="help">Your documents open in DocuSign, right here on the page. Read each one and sign where it asks.</p>
+            <!-- Filled by the script: each document, with "What's this document?" when HR wrote a note. -->
+            <div class="links" id="sign-docs"></div>
+            <div class="sign-row"><button type="button" id="sign-start" class="btn1">Sign documents</button></div>
+          </div>
+
+          <div id="side-form" hidden>
+            <p class="help" id="form-help">Answer the questions, then continue. What you type is saved as you go.</p>
+          </div>
+
+          <div id="side-finish" hidden>
+            <div class="checklist" id="checklist"></div>
             <div class="sig-sec">
               <div class="label">Your signature</div>
               <div class="sig-unsigned" id="sig-unsigned">
-                <div class="muted">Not signed yet. Your signature goes where the document says Sign here.</div>
-                <button type="button" id="jump" class="btn2"><svg class="ic" width="14" height="14"><use href="#i-down"/></svg>Go to signature</button>
+                <div class="muted">Sign to declare that the details you gave are true.</div>
+                <button type="button" id="sig-open" class="btn2"><svg class="ic" width="14" height="14"><use href="#i-pen"/></svg>Sign</button>
               </div>
               <div class="sig-signed" id="sig-signed" hidden>
                 <img id="sig-preview" alt="Your signature">
                 <div class="signed-on"><svg class="ic" width="12" height="12"><use href="#i-check"/></svg><span id="signed-on"></span></div>
+                <button type="button" id="sig-again" class="linkb">Sign again</button>
               </div>
             </div>
-          </div>
-
-          <div id="side-form" hidden>
-            <div class="checklist" id="checklist"></div>
             <label class="consent" id="consent-row"><input type="checkbox" id="consent"><span id="consent-text"></span></label>
           </div>
 
@@ -120,7 +133,7 @@
         <div class="side-foot">
           <button type="button" id="back" class="btn2" hidden><svg class="ic" width="15" height="15"><use href="#i-left"/></svg>Back</button>
           <button type="button" id="next" class="btn1" hidden>Continue</button>
-          <button type="submit" id="submit" class="btn1" hidden>Sign and submit</button>
+          <button type="submit" id="submit" class="btn1" hidden>Submit</button>
         </div>
       </aside>
     </form>
@@ -144,16 +157,16 @@
       <button type="button" id="tab-type" class="tab" role="tab" aria-selected="false">Type</button>
     </div>
     <div id="pane-draw">
-      <p class="lead">Sign with your finger or mouse in the box. It will be placed where you clicked, and you can resize it there.</p>
+      <p class="lead">Sign with your finger or mouse in the box. It goes on your declaration.</p>
       <canvas id="sig" class="pad"></canvas>
       <div class="pad-row"><span class="muted small">Nothing is sent until you submit the form.</span><button type="button" id="clear" class="linkb">Clear</button></div>
     </div>
     <div id="pane-type" hidden>
-      <p class="lead">Type your name and pick a style. It will be placed where you clicked, and you can resize it there.</p>
+      <p class="lead">Type your name and pick a style. It goes on your declaration.</p>
       <div class="field"><label for="sig-name">Your name</label><input id="sig-name" type="text" maxlength="80" autocomplete="off"></div>
       <div id="styles" class="styles" role="radiogroup" aria-label="Signature style"></div>
     </div>
-    <div class="actions"><span id="pad-status" class="status" role="alert"></span><button type="button" id="cancel" class="btn2">Cancel</button><button type="button" id="apply" class="btn1">Place signature</button></div>
+    <div class="actions"><span id="pad-status" class="status" role="alert"></span><button type="button" id="cancel" class="btn2">Cancel</button><button type="button" id="apply" class="btn1">Use this signature</button></div>
   </div>
 </div>
 

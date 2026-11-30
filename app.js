@@ -2,24 +2,21 @@
  * The pre-boarding page. The link is `https://anduintransact.github.io/#<token>`: the token
  * stays in the fragment, which the browser never sends to the host, and goes to the API in a
  * header. The page draws itself from what `GET /state` answers: the e-mail gate first, then
- * one step per document to read and sign, and a last step with the questions to answer.
+ * the questions, then the documents signed in DocuSign, and a last step where the person signs
+ * the declaration of their answers and submits.
  *
  * The layout is the design handoff "onboarding portal (2a)": a top bar with the step
- * progress, the document on a grey canvas to the left, and an action panel to the right
- * that names the step, shows whether it is signed, and carries Back / Continue.
+ * progress, the work on a grey canvas to the left, and an action panel to the right that
+ * names the step, shows whether it is done, and carries Back / Continue.
  *
- * Plain browser JavaScript, one module, no build step: the file is served as written. PDF.js
- * (vendored under vendor/pdfjs) draws each document so the person signs on the paper
- * itself, the way an e-signing tool shows a signing field — a browser's own PDF viewer
- * cannot take an overlay.
+ * Plain browser JavaScript, one module, no build step: the file is served as written. The
+ * documents are signed in DocuSign's Focused View, mounted on the page by DocuSign's own
+ * script (loaded only when the person starts signing); whether they are signed is asked of
+ * the API, which asks DocuSign, never taken from the browser.
  *
  * `#preview` instead of a token is HR's preview from HiveFin's invite dialog: the page waits
  * for its data from the frame's parent and never calls the API.
  */
-
-import * as pdfjs from './vendor/pdfjs/pdf.js'
-
-pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.js', import.meta.url).href
 
 const API = document.querySelector('meta[name="api-base"]').content.replace(/\/$/, '')
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
@@ -222,17 +219,16 @@ o=tanh4(pow(o/100.0,vec4(1.6)));gl_FragColor=o*1.5;}`
   return () => { cancelAnimationFrame(raf); if (ro) ro.disconnect() }
 }
 
-// ---- the form: one step per document, then the questions -------------------------------------
+// ---- the steps: the questions, the documents (in DocuSign), the declaration --------------------
 
 let inputs = []
-let docs = []          // [{ n, label, note, panel, pages, where, spot, pdf, loaded, drawnAt, href }]
-let steps = []         // [{ kind: 'doc', doc } | { kind: 'form' }]
+let docs = []          // [{ n, label, note }]
+let steps = []         // [{ kind: 'form' }, { kind: 'sign' }?, { kind: 'finish' }]
 let current = 0
-let signature = null   // one signature image per person (drawn or typed), placed per document
+let signed = false     // the documents are signed: the API asked DocuSign and it said completed
+let signature = null   // the declaration's signature (drawn or typed), a PNG data URL
 let method = 'drawn'   // how `signature` was made: 'drawn' | 'typed'
-let signatureAspect = 1 // width / height of the image, so a resized box keeps its shape
-const placed = {}      // n → true once the person put the signature on that document
-const signedAt = {}    // n → the moment it was first placed, shown as "Signed October 25, 2026"
+let signatureAt = null // when it was made, shown as "Signed October 25, 2026"
 let displayName = ''
 let startDate = null
 let submitted = false
@@ -264,13 +260,6 @@ function fieldBlock(f, draft) {
   return block
 }
 
-/** A document's step: its pages drawn by PDF.js on the canvas. The panel describes it. */
-function documentPanel(d) {
-  const pages = el('div', { class: 'pages' }, [el('div', { class: 'loading', text: 'Loading the document…' })])
-  const panel = el('div', { class: 'panel', hidden: true }, [pages])
-  return { n: d.n, label: d.label, note: d.note || null, panel, pages, where: d.signature, spot: null, pdf: d.pdf || null, loaded: null, drawnAt: null, href: null }
-}
-
 function renderForm(state) {
   displayName = state.display_name || ''
   startDate = state.start_date || null
@@ -293,11 +282,10 @@ function renderForm(state) {
   $('consent-text').textContent = state.consent_text
   $('consent').checked = false
 
-  const panels = $('panels')
-  panels.textContent = ''
-  docs = state.documents.map(documentPanel)
-  docs.forEach((d) => panels.appendChild(d.panel))
-  steps = [...docs.map((doc) => ({ kind: 'doc', doc })), { kind: 'form' }]
+  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, note: d.note || null }))
+  signed = state.signed === true
+  renderSignDocs()
+  steps = [{ kind: 'form' }, ...(docs.length ? [{ kind: 'sign' }] : []), { kind: 'finish' }]
 
   const list = $('steps')
   list.textContent = ''
@@ -309,73 +297,91 @@ function renderForm(state) {
   go(0)
 }
 
+/** Each document by name in the signing step's panel, with HR's note when there is one. */
+function renderSignDocs() {
+  const host = $('sign-docs')
+  host.textContent = ''
+  for (const d of docs) {
+    host.appendChild(el('div', { class: 'doc-name' }, [icon('file', 15), d.label]))
+    if (!d.note) continue
+    const about = el('div', { class: 'about', hidden: true }, d.note.split(/\n\s*\n/).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => el('p', { text: t })))
+    const toggle = el('button', { type: 'button', class: 'linkb', 'aria-expanded': 'false' }, [icon('help', 15), "What's this document?"])
+    toggle.addEventListener('click', () => { about.hidden = !about.hidden; toggle.setAttribute('aria-expanded', String(!about.hidden)) })
+    host.append(toggle, about)
+  }
+}
+
+const PANELS = { form: 'panel-form', sign: 'panel-sign', finish: 'panel-finish' }
+const SIDES = { form: 'side-form', sign: 'side-sign', finish: 'side-finish' }
+
 /** Shows step `i`: one panel on the canvas, the side panel and the buttons following it. */
 function go(i) {
   current = Math.max(0, Math.min(steps.length - 1, i))
-  steps.forEach((s, k) => {
-    const panel = s.kind === 'doc' ? s.doc.panel : $('panel-form')
-    panel.hidden = k !== current
-  })
+  const kind = steps[current].kind
+  for (const k of Object.keys(PANELS)) { $(PANELS[k]).hidden = k !== kind; $(SIDES[k]).hidden = k !== kind }
   $('status').textContent = ''
   $('back').hidden = current === 0
   $('next').hidden = current === steps.length - 1
   $('submit').hidden = current !== steps.length - 1
+  if (kind === 'finish') renderSummary()
   updateSide()
   updateProgress()
-  const step = steps[current]
-  if (step.kind === 'doc') {
-    // Drawn once the panel is visible: a hidden block has no width to draw to.
-    if (step.doc.loaded) drawPages(step.doc)
-    else if (!step.doc.started) { step.doc.started = true; renderDoc(step.doc) }
-  }
   $('canvas').scrollTop = 0
   window.scrollTo({ top: 0 })
 }
 
-/** The side panel for the current step: name, state, links, the signature box or checklist. */
+/** The side panel for the current step: its name, whether it is done, what is left. */
 function updateSide() {
   const step = steps[current]
   if (!step) return
   $('side-step').textContent = `Step ${current + 1} of ${steps.length}`
-  $('side-doc').hidden = step.kind !== 'doc'
-  $('side-form').hidden = step.kind !== 'form'
+  $('next').disabled = false
   if (step.kind === 'form') {
     $('side-title').textContent = 'Your details'
-    const list = $('checklist')
-    list.textContent = ''
-    docs.forEach((d, k) => {
-      const done = !!placed[d.n]
-      const circle = el('span', { class: 'circle' + (done ? ' done' : '') })
-      if (done) circle.appendChild(icon('check', 12)); else circle.textContent = String(k + 1)
-      list.appendChild(el('div', { class: 'row' }, [circle, el('span', { class: 'name', text: d.label }), el('span', { class: 'state', text: done ? 'Signed' : 'Not signed yet' })]))
-    })
-    list.hidden = docs.length === 0
-    updateSubmit()
     return
   }
-  const doc = step.doc
-  const done = !!placed[doc.n]
-  $('side-title').textContent = doc.label
-  $('pill').classList.toggle('signed', done)
-  $('pill-text').textContent = done ? 'Signed' : 'Not signed yet'
-  // The links: HR's note about the document, if there is one, and the file to read offline.
-  const links = $('side-doc').querySelector('.links')
-  links.textContent = ''
-  if (doc.note) {
-    const about = el('div', { class: 'about', hidden: true }, doc.note.split(/\n\s*\n/).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => el('p', { text: t })))
-    const toggle = el('button', { type: 'button', class: 'linkb', 'aria-expanded': 'false' }, [icon('help', 15), "What's this document?"])
-    toggle.addEventListener('click', () => { about.hidden = !about.hidden; toggle.setAttribute('aria-expanded', String(!about.hidden)) })
-    links.append(toggle, about)
+  if (step.kind === 'sign') {
+    $('side-title').textContent = docs.length === 1 ? 'Sign your document' : 'Sign your documents'
+    $('pill').classList.toggle('signed', signed)
+    $('pill-text').textContent = signed ? 'Signed' : 'Not signed yet'
+    $('sign-start').hidden = signed
+    $('sign-start').disabled = PREVIEW
+    if (!$('ds-host').firstChild) {
+      $('ds-note').textContent = signed
+        ? 'Your documents are signed. Continue to the last step.'
+        : PREVIEW ? 'DocuSign opens here when the candidate clicks Sign documents.' : 'Click Sign documents to open them here.'
+    }
+    // HR's preview walks every step without signing; the candidate must sign first.
+    $('next').disabled = !signed && !PREVIEW
+    return
   }
-  if (doc.href) links.appendChild(el('a', { class: 'linkb', href: doc.href, download: `${doc.label}.pdf` }, [icon('download', 15), 'Download PDF']))
-  $('sig-unsigned').hidden = done
-  $('sig-signed').hidden = !done
-  if (done) {
+  $('side-title').textContent = 'Declaration'
+  const list = $('checklist')
+  list.textContent = ''
+  const row = (k, name, done) => {
+    const circle = el('span', { class: 'circle' + (done ? ' done' : '') })
+    if (done) circle.appendChild(icon('check', 12)); else circle.textContent = String(k)
+    list.appendChild(el('div', { class: 'row' }, [circle, el('span', { class: 'name', text: name }), el('span', { class: 'state', text: done ? 'Done' : 'Not done yet' })]))
+  }
+  row(1, 'Your details', inputs.every((i) => !i.required || i.value.trim() !== ''))
+  if (docs.length) row(2, docs.length === 1 ? docs[0].label : `${docs.length} documents signed in DocuSign`, signed)
+  $('sig-unsigned').hidden = !!signature
+  $('sig-signed').hidden = !signature
+  if (signature) {
     $('sig-preview').src = signature
-    $('signed-on').textContent = 'Signed ' + dayOf(signedAt[doc.n] || new Date())
+    $('signed-on').textContent = 'Signed ' + dayOf(signatureAt || new Date())
   }
-  // HR's preview walks every step without signing; the candidate must sign first.
-  $('next').disabled = !done && !PREVIEW
+  updateSubmit()
+}
+
+/** The answers as the person will declare them, read-only, in the order they were asked. */
+function renderSummary() {
+  const host = $('summary')
+  host.textContent = ''
+  for (const i of inputs) {
+    const label = $('sections').querySelector(`label[for="${i.id}"]`)
+    host.append(el('dt', { text: label ? label.firstChild.textContent : i.id }), el('dd', { text: i.value.trim() || '—' }))
+  }
 }
 
 /** The top bar's "Step N of M" and its segments: done, current, upcoming. */
@@ -383,38 +389,35 @@ function updateProgress() {
   $('step-text').textContent = `Step ${current + 1} of ${steps.length}`
   Array.from($('steps').children).forEach((li, k) => {
     const s = steps[k]
-    const done = s.kind === 'doc' ? !!placed[s.doc.n] : submitted
+    const done = s.kind === 'sign' ? signed : s.kind === 'form' ? current > k || submitted : submitted
     li.className = done ? 'done' : k === current ? 'current' : ''
   })
 }
 
-/** "Sign and submit" waits for every required answer and the consent, as the design asks. */
+/** "Submit" waits for every required answer, the signature and the consent. */
 function updateSubmit() {
   const filled = inputs.every((i) => !i.required || i.value.trim() !== '')
-  $('submit').disabled = PREVIEW || !filled || !$('consent').checked
+  $('submit').disabled = PREVIEW || !filled || !signature || !$('consent').checked
 }
 $('consent').addEventListener('change', updateSubmit)
 
 $('back').addEventListener('click', () => go(current - 1))
-$('next').addEventListener('click', () => { if (!$('next').disabled) go(current + 1) })
-$('jump').addEventListener('click', () => {
-  const step = steps[current]
-  if (step && step.kind === 'doc' && step.doc.spot) step.doc.spot.scrollIntoView({ behavior: 'smooth', block: 'center' })
-})
-
-// A narrower or wider window redraws the visible document at the new width.
-let resizeTimer = null
-window.addEventListener('resize', () => {
-  clearTimeout(resizeTimer)
-  resizeTimer = setTimeout(() => {
-    const step = steps[current]
-    if (step && step.kind === 'doc' && step.doc.loaded) drawPages(step.doc)
-  }, 200)
+$('next').addEventListener('click', () => {
+  if ($('next').disabled) return
+  if (steps[current].kind === 'form' && !PREVIEW) {
+    // Every required answer before moving on: the last step declares them.
+    const missing = {}
+    for (const i of inputs) if (i.required && !i.value.trim()) missing[i.getAttribute('data-key')] = 'Please fill this in.'
+    if (Object.keys(missing).length) { showErrors(missing); $('status').textContent = 'Please answer the highlighted questions.'; return }
+    showErrors({})
+    saveDraft()
+  }
+  go(current + 1)
 })
 
 // Draft: saved a few seconds after typing stops, when a field is left, and when the tab is
 // hidden, so closing it loses nothing. Only what changed is sent: the API counts every call,
-// and typing must not spend the budget the documents and the submit need.
+// and typing must not spend the budget signing and the submit need.
 let timer = null
 let lastSaved = ''
 function collect() {
@@ -446,181 +449,97 @@ function sessionExpired() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft() })
 
-// ---- the documents, drawn page by page, each with its signing spot ----------------------------
+// ---- the documents, signed in DocuSign's Focused View -----------------------------------------
 
-/**
- * Puts the signature on a document's spot. The first time, the box is fitted to the image
- * inside the marked spot, anchored on its bottom-left (the signature line); after that the
- * box the person set is kept, in PDF points, so a redraw at another width puts it back.
- */
-function placeOn(doc) {
-  if (!doc.spot || !signature) return
-  if (!doc.box || doc.boxFor !== signature) {
-    // Fitted inside the marked spot, as the stamp fits it, keeping the image's shape.
-    const w = doc.where
-    const width = Math.min(w.width, w.height * signatureAspect)
-    doc.box = { page: w.page, x: w.x, y: w.y, width, height: width / signatureAspect }
-    doc.boxFor = signature
+let docusignScript = null
+
+/** DocuSign's script, loaded once, from the URL the API named (and the CSP allows). */
+function loadDocuSignScript(src) {
+  if (!docusignScript) {
+    docusignScript = new Promise((resolve, reject) => {
+      const s = el('script', { src })
+      s.addEventListener('load', resolve)
+      s.addEventListener('error', () => { docusignScript = null; reject(new Error('script')) })
+      document.head.appendChild(s)
+    })
   }
-  const spot = doc.spot
-  spot.textContent = ''
-  spot.appendChild(el('img', { src: signature, alt: 'Your signature' }))
-  spot.appendChild(el('span', { class: 'grip', title: 'Drag to resize' }))
-  spot.classList.add('done')
-  spot.title = 'Drag to move, drag the corner to resize, click to sign again'
-  if (!doc.mock) layoutSpot(doc)
-  if (!placed[doc.n]) signedAt[doc.n] = new Date()
-  placed[doc.n] = true
+  return docusignScript
+}
+
+const SESSION_END = {
+  cancel: 'You left DocuSign before finishing. Click Sign documents to pick up where you stopped.',
+  decline: 'You declined to sign in DocuSign. Please contact HR if something in the documents is wrong.',
+  session_timeout: 'DocuSign timed out. Click Sign documents to open it again.',
+  ttl_expired: 'The DocuSign session expired. Click Sign documents to open it again.',
+}
+
+async function startSigning() {
+  if (PREVIEW || signed) return
+  const status = $('status')
+  const button = $('sign-start')
+  status.textContent = ''
+  button.disabled = true
+  $('ds-note').textContent = 'Opening DocuSign…'
+  try {
+    const res = await call('POST', '/signing-session')
+    if (res.status === 401) { sessionExpired(); return }
+    if (res.status === 409) { await checkSigned(); return }
+    if (!res.ok || !res.data || !res.data.url) throw new Error((res.data && res.data.error) || 'session')
+    await loadDocuSignScript(res.data.js_url)
+    const docusign = await window.DocuSign.loadDocuSign(res.data.integration_key)
+    const signing = docusign.signing({
+      url: res.data.url,
+      displayFormat: 'focused',
+      style: {
+        branding: { primaryButton: { backgroundColor: '#2e6bd6', color: '#fff' } },
+        signingNavigationButton: { finishText: 'Finish signing', position: 'bottom-center' },
+      },
+    })
+    signing.on('ready', () => { $('ds-note').textContent = '' })
+    signing.on('sessionEnd', (event) => {
+      // The event's field name is not settled in DocuSign's docs: both spellings are read, and
+      // the raw event is logged so a change shows in the console. Only /signing-check decides.
+      console.log('[onboarding] DocuSign sessionEnd', event)
+      const type = event && (event.sessionEndType || event.type)
+      $('ds-host').textContent = ''
+      if (type === 'signing_complete') { checkSigned(); return }
+      $('ds-note').textContent = ''
+      status.textContent = SESSION_END[type] || 'DocuSign closed before the documents were signed. Click Sign documents to try again.'
+      button.disabled = false
+    })
+    $('ds-host').textContent = ''
+    signing.mount('#ds-host')
+  } catch {
+    $('ds-note').textContent = ''
+    status.textContent = 'Could not open DocuSign. Please try again in a moment, or contact HR if it keeps failing.'
+    button.disabled = false
+  }
+}
+$('sign-start').addEventListener('click', startSigning)
+
+/** Asks the API whether DocuSign has the envelope completed; the browser's word is not enough. */
+async function checkSigned() {
+  const status = $('status')
+  $('ds-note').textContent = 'Checking with DocuSign…'
+  try {
+    const res = await call('POST', '/signing-check')
+    if (res.status === 401) { sessionExpired(); return }
+    if (res.ok && res.data && res.data.signed) {
+      signed = true
+      status.textContent = ''
+    } else {
+      status.textContent = 'DocuSign has not confirmed the signature yet. Wait a moment, then click Sign documents again.'
+    }
+  } catch {
+    status.textContent = 'Could not reach the service, please try again.'
+  }
+  $('ds-note').textContent = ''
+  $('sign-start').disabled = false
   updateSide()
   updateProgress()
 }
 
-/** The spot's CSS box from its PDF box (or the marked spot before anything is placed). */
-function layoutSpot(doc) {
-  const b = doc.box && placed[doc.n] ? doc.box : doc.where
-  const tab = doc.spot
-  tab.style.left = (b.x * doc.scale) + 'px'
-  tab.style.top = ((doc.pageHeight - b.y - b.height) * doc.scale) + 'px'
-  tab.style.width = (b.width * doc.scale) + 'px'
-  tab.style.height = (b.height * doc.scale) + 'px'
-}
-
-/** The box in PDF points, as HiveFin stamps it; null when the marked spot was left as is. */
-function toPdfBox(doc) {
-  return doc.box && placed[doc.n] ? { page: doc.box.page, x: doc.box.x, y: doc.box.y, width: doc.box.width, height: doc.box.height } : null
-}
-
-/**
- * Moving and resizing a placed signature with the pointer: dragging the body moves the box,
- * dragging the corner grip scales it (same shape), both kept on the page. A click with no
- * movement opens the dialog to sign again.
- */
-function dragOn(doc, tab) {
-  let start = null
-  tab.addEventListener('pointerdown', (e) => {
-    if (!placed[doc.n] || !doc.box) return
-    const grip = e.target.classList.contains('grip')
-    start = { x: e.clientX, y: e.clientY, box: { ...doc.box }, grip, moved: false }
-    tab.setPointerCapture(e.pointerId)
-    e.preventDefault()
-  })
-  tab.addEventListener('pointermove', (e) => {
-    if (!start) return
-    const dx = (e.clientX - start.x) / doc.scale
-    const dy = (e.clientY - start.y) / doc.scale
-    if (Math.abs(dx) + Math.abs(dy) > 2 / doc.scale) start.moved = true
-    const b = start.box
-    const pageW = doc.pageWidth, pageH = doc.pageHeight
-    if (start.grip) {
-      // The grip sits top-right: pulling it right or up grows the box from its bottom-left.
-      const width = Math.min(Math.max(b.width + dx, 20), pageW - b.x)
-      const height = Math.min(width / signatureAspect, pageH - b.y)
-      doc.box = { ...b, width: Math.min(width, height * signatureAspect), height }
-    } else {
-      doc.box = {
-        ...b,
-        x: Math.min(Math.max(b.x + dx, 0), pageW - b.width),
-        y: Math.min(Math.max(b.y - dy, 0), pageH - b.height),
-      }
-    }
-    layoutSpot(doc)
-  })
-  const end = (e) => {
-    if (!start) return
-    const click = !start.moved
-    start = null
-    if (click && !e.target.classList.contains('grip')) openPad(doc)
-  }
-  tab.addEventListener('pointerup', end)
-  tab.addEventListener('pointercancel', () => { start = null })
-}
-
-/** The "Sign here" tag on the signing field, with the pen before the words. */
-function signHereTab() {
-  const tab = el('button', { type: 'button', class: 'spot', text: 'Sign here' })
-  tab.prepend(icon('pen', 15))
-  return tab
-}
-
-function spotTab(doc, where, base, scale) {
-  // PDF points, origin bottom-left, to CSS pixels from the top-left of the page.
-  const tab = signHereTab()
-  doc.scale = scale
-  doc.pageWidth = base.width
-  doc.pageHeight = base.height
-  doc.spot = tab
-  layoutSpot(doc)
-  tab.addEventListener('click', () => { if (!placed[doc.n]) openPad(doc) })
-  dragOn(doc, tab)
-  if (placed[doc.n]) placeOn(doc)
-  return tab
-}
-
-async function drawPages(doc) {
-  const host = doc.pages
-  const pdf = doc.loaded
-  if (host.clientWidth === 0) return
-  const width = Math.max(280, host.clientWidth)
-  if (doc.drawnAt === width) return
-  doc.drawnAt = width
-  host.textContent = ''
-  doc.spot = null
-  for (let num = 1; num <= pdf.numPages; num++) {
-    const page = await pdf.getPage(num)
-    const base = page.getViewport({ scale: 1 })
-    const scale = width / base.width
-    const ratio = window.devicePixelRatio || 1
-    const viewport = page.getViewport({ scale: scale * ratio })
-    const canvas = el('canvas')
-    canvas.width = Math.floor(viewport.width)
-    canvas.height = Math.floor(viewport.height)
-    canvas.style.width = width + 'px'
-    canvas.style.height = Math.floor(viewport.height / ratio) + 'px'
-    const wrap = el('div', { class: 'page' }, [canvas])
-    wrap.style.width = width + 'px'
-    host.appendChild(wrap)
-    if (doc.where && doc.where.page === num - 1) wrap.appendChild(spotTab(doc, doc.where, base, scale))
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
-  }
-  if (!doc.href) {
-    // The same bytes the viewer drew, offered as a file to read offline.
-    const bytes = await pdf.getData()
-    doc.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-    if (steps[current] && steps[current].doc === doc) updateSide()
-  }
-}
-
-function renderDoc(doc) {
-  const host = doc.pages
-  if (PREVIEW && !doc.pdf) {
-    // No PDF in hand: a blank page stands in, with the tab where it will be.
-    const mock = el('div', { class: 'mock', text: 'The document appears here, with its signing spot.' })
-    const tab = signHereTab()
-    tab.style.cssText = 'left:12%;bottom:14%;width:150px;height:36px'
-    tab.addEventListener('click', () => openPad(doc))
-    doc.spot = tab
-    doc.mock = true
-    doc.scale = 1
-    doc.pageWidth = 595
-    doc.pageHeight = 842
-    doc.where = doc.where || { page: 0, x: 72, y: 100, width: 150, height: 36 }
-    mock.appendChild(tab)
-    host.textContent = ''
-    host.appendChild(mock)
-    return
-  }
-  const source = doc.pdf
-    ? { data: doc.pdf }
-    : { url: API + '/doc/' + doc.n, httpHeaders: headers(false), withCredentials: false, disableRange: true, disableStream: true }
-  pdfjs.getDocument(source).promise
-    .then((pdf) => { doc.loaded = pdf; return drawPages(doc) })
-    .catch(() => {
-      host.textContent = ''
-      host.appendChild(el('div', { class: 'loading', text: 'The document could not be shown. Please reload the page, or contact HR if it keeps failing.' }))
-    })
-}
-
-// ---- the signature dialog: drawn once, placed per document ---------------------------------
+// ---- the signature dialog: the declaration's signature, drawn or typed ----------------------
 
 const veil = $('veil')
 const pad = $('sig')
@@ -628,7 +547,6 @@ const ctx = pad.getContext('2d')
 const INK = '#0d3b8c'
 let drawing = false
 let dirty = false
-let pending = null
 
 function sizeCanvas() {
   const ratio = window.devicePixelRatio || 1
@@ -643,17 +561,16 @@ function sizeCanvas() {
   ctx.strokeStyle = INK
   dirty = false
 }
-function openPad(doc) {
-  pending = doc
-  // A signature already made is reused with one click, as a saved signature is; the dialog
-  // comes back only when there is none yet, or to sign again.
-  if (signature && !placed[doc.n]) { placeOn(doc); return }
+function openPad() {
+  if (PREVIEW) return
   veil.classList.add('open')
   if (!$('sig-name').value) $('sig-name').value = plainName(displayName)
   renderStyles()
   showTab(tab)
 }
-function closePad() { veil.classList.remove('open'); pending = null }
+function closePad() { veil.classList.remove('open') }
+$('sig-open').addEventListener('click', openPad)
+$('sig-again').addEventListener('click', openPad)
 
 // --- typed: the name in a script font, drawn to a PNG like the pad's ---------------------
 const STYLES = [
@@ -720,15 +637,6 @@ async function typedSignature(name, family) {
   return c.toDataURL('image/png')
 }
 
-/** The image's width / height, so a placed box can be scaled without distorting it. */
-function aspectOf(dataUrl) {
-  return new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve(img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1)
-    img.onerror = () => resolve(1)
-    img.src = dataUrl
-  })
-}
 function point(e) {
   const r = pad.getBoundingClientRect()
   return { x: e.clientX - r.left, y: e.clientY - r.top }
@@ -768,14 +676,12 @@ $('apply').addEventListener('click', async () => {
   }
   status.textContent = ''
   signature = next
-  signatureAspect = await aspectOf(signature)
-  // A new signature replaces the old one everywhere it was placed, refitted to each spot.
-  for (const d of docs) { d.box = null; if (placed[d.n]) placeOn(d) }
-  if (pending) placeOn(pending)
+  signatureAt = new Date()
   closePad()
+  updateSide()
 })
 
-/** The drawing cropped to its ink, with a small margin, so the box fits the signature. */
+/** The drawing cropped to its ink, with a small margin, so the declaration shows it tight. */
 function trimmedPad() {
   const w = pad.width, h = pad.height
   const data = ctx.getImageData(0, 0, w, h).data
@@ -821,17 +727,13 @@ function renderDone() {
   $('progress').hidden = true
   $('done-title').textContent = displayName ? `You're all set, ${displayName}` : "You're all set"
   const text = $('done-text')
-  text.textContent = 'Thank you — your documents are signed and HR has your details.'
+  text.textContent = docs.length ? 'Thank you — your documents are signed and HR has your details.' : 'Thank you — HR has your details.'
   if (startDate) text.append(' See you on ', el('b', { text: longDate(startDate) }), '.')
   const grid = $('done-grid')
   grid.textContent = ''
-  const card = (name, meta, href) => {
-    const parts = [el('div', { class: 'tile' }, [icon('file', 16)]), el('div', {}, [el('div', { class: 'name', text: name }), el('div', { class: 'meta', text: meta })])]
-    if (href) parts.push(el('a', { class: 'linkb', href, download: `${name}.pdf` }, [icon('download', 13), 'Download PDF']))
-    return el('div', { class: 'done-card' }, parts)
-  }
-  docs.forEach((d) => grid.appendChild(card(d.label, 'Signed ' + dayOf(signedAt[d.n] || now), d.href)))
-  grid.appendChild(card('Your details', 'Submitted ' + dayOf(now), null))
+  const card = (name, meta) => el('div', { class: 'done-card' }, [el('div', { class: 'tile' }, [icon('file', 16)]), el('div', {}, [el('div', { class: 'name', text: name }), el('div', { class: 'meta', text: meta })])])
+  docs.forEach((d) => grid.appendChild(card(d.label, 'Signed in DocuSign')))
+  grid.appendChild(card('Your details', 'Submitted ' + dayOf(now)))
   $('done').hidden = false
   window.scrollTo(0, 0)
 }
@@ -843,19 +745,17 @@ $('form').addEventListener('submit', async (e) => {
   const submit = $('submit')
   status.textContent = ''
   showErrors({})
-  const unsigned = docs.filter((d) => !placed[d.n])
-  if (unsigned.length) {
-    // Back to the first document still unsigned, with the reason under its buttons.
-    go(steps.findIndex((s) => s.kind === 'doc' && s.doc === unsigned[0]))
-    status.textContent = 'Please sign this document where it says "Sign here" before submitting.'
+  if (docs.length && !signed) {
+    go(steps.findIndex((s) => s.kind === 'sign'))
+    $('status').textContent = 'Please sign the documents before submitting.'
     return
   }
+  if (!signature) { status.textContent = 'Please sign the declaration first.'; return }
   if (!$('consent').checked) { status.textContent = 'Please tick the confirmation before submitting.'; return }
   submit.disabled = true
   try {
     const res = await call('POST', '/submit', {
-      values: collect(), signature_png: signature, signature_method: method,
-      placed: docs.map((d) => ({ n: d.n, box: toPdfBox(d) })), consent: true,
+      values: collect(), signature_png: signature, signature_method: method, consent: true,
     })
     if (res.ok) {
       clearTimeout(timer)
@@ -864,8 +764,11 @@ $('form').addEventListener('submit', async (e) => {
     }
     submit.disabled = false
     if (res.status === 401) { sessionExpired(); return }
-    if (res.data && res.data.errors) { showErrors(res.data.errors); status.textContent = 'Please check the highlighted fields.' }
-    else status.textContent = (res.data && res.data.error) || 'Could not submit, please try again.'
+    if (res.data && res.data.errors) {
+      go(0)
+      showErrors(res.data.errors)
+      $('status').textContent = 'Please check the highlighted fields.'
+    } else status.textContent = (res.data && res.data.error) || 'Could not submit, please try again.'
   } catch {
     submit.disabled = false
     status.textContent = 'Could not connect, please try again.'
@@ -876,19 +779,12 @@ $('form').addEventListener('submit', async (e) => {
 
 if (PREVIEW) {
   // HiveFin's invite dialog frames this page and hands it the data the real invite would
-  // carry, PDFs included, so HR previews the page itself. Only the frame's parent is heard.
+  // carry, so HR previews the page itself. Only the frame's parent is heard.
   let announce = null
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data || e.data.type !== 'onboarding-preview') return
     clearInterval(announce)
-    const state = e.data.state
-    const pdfs = e.data.documents || []
-    state.documents = (state.documents || []).map((d) => {
-      const hit = pdfs.find((p) => p.n === d.n)
-      const bytes = hit && hit.pdf_base64 ? Uint8Array.from(atob(hit.pdf_base64), (c) => c.charCodeAt(0)) : null
-      return { ...d, pdf: bytes, signature: (hit && hit.signature) || d.signature }
-    })
-    renderForm(state)
+    renderForm(e.data.state)
   })
   // Announced until the data arrives: the dialog may start listening after the frame loaded.
   const ready = () => window.parent.postMessage({ type: 'onboarding-preview-ready' }, '*')
