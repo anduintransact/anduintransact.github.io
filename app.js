@@ -99,7 +99,7 @@ async function load() {
 // ---- the steps: the questions, the documents (in DocuSign), the review ------------------------
 
 let inputs = []
-let docs = []          // [{ n, label, note }]
+let docs = []          // [{ n, label, note, company_signs }]
 let specs = {}         // key → the question as the server described it, pattern included
 let signingAutoOpened = false // the sign step opened DocuSign by itself once already
 let steps = []         // [{ kind: 'form' }, { kind: 'sign' }?, { kind: 'finish' }]
@@ -159,7 +159,7 @@ function renderForm(state) {
   $('consent-text').textContent = state.consent_text
   $('consent').checked = false
 
-  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, note: d.note || null }))
+  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, note: d.note || null, company_signs: !!d.company_signs }))
   signed = state.signed === true
   renderSignDocs()
   steps = [{ kind: 'form' }, ...(docs.length ? [{ kind: 'sign' }] : []), { kind: 'finish' }]
@@ -537,8 +537,8 @@ function renderDone() {
   $('done-title').textContent = displayName ? `You're all set, ${displayName}` : "You're all set"
   const text = $('done-text')
   text.textContent = docs.length
-    ? 'Thank you — your documents are signed and HR has your details. Our HR team will review your documents, ' +
-      'add the company’s signature and e-mail you the completed copies.'
+    ? 'Thank you — your documents are signed and HR has your details. Our HR team will review your documents' +
+      (docs.some((d) => d.company_signs) ? ', add the company’s signature' : '') + ' and e-mail you the completed copies.'
     : 'Thank you — HR has your details.'
   if (startDate) text.append(' See you on ', el('b', { text: longDate(startDate) }), '.')
   if (docs.length) text.append(' In the meantime, you can download what you signed below.')
@@ -549,7 +549,7 @@ function renderDone() {
     download.addEventListener('click', () => downloadDocument(d, download, $('done-status')))
     grid.appendChild(el('div', { class: 'done-card' }, [
       el('div', { class: 'tile' }, [icon('file', 16)]),
-      el('div', { class: 'grow' }, [el('div', { class: 'name', text: d.label }), el('div', { class: 'meta', text: 'Signed by you · awaiting the company’s signature' })]),
+      el('div', { class: 'grow' }, [el('div', { class: 'name', text: d.label }), el('div', { class: 'meta', text: d.company_signs ? 'Signed by you · awaiting the company’s signature' : 'Signed by you' })]),
       download,
     ]))
   }
@@ -560,7 +560,7 @@ function renderDone() {
 /** A link already submitted, opened again: the last screen, with the downloads. */
 function renderSubmitted(state) {
   displayName = state.display_name || ''
-  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label }))
+  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, company_signs: !!d.company_signs }))
   show('form-wrap')
   renderDone()
 }
