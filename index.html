@@ -27,14 +27,13 @@
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/></symbol>
 </svg>
 
 <div class="app">
-  <!-- Top bar: on every screen but the e-mail gate. The middle shows the step progress. -->
-  <header class="topbar" id="topbar" hidden>
+  <!-- Top bar. The middle shows the step progress. -->
+  <header class="topbar" id="topbar">
     <img class="logo" src="assets/anduin-logo.png" alt="Anduin" width="86" height="22">
     <div class="progress" id="progress" hidden>
       <span class="step-text" id="step-text"></span>
@@ -43,7 +42,7 @@
     <div class="who" id="who" hidden><span class="who-name" id="who-name"></span><span class="avatar" id="who-avatar" aria-hidden="true"></span></div>
   </header>
 
-  <div id="banner" class="banner" hidden>Preview — this is the page the candidate sees after entering the right e-mail.</div>
+  <div id="banner" class="banner" hidden>Preview — this is the page the candidate sees when they open the link.</div>
 
   <section id="loading" class="center"><p class="muted">Opening your link…</p></section>
 
@@ -53,30 +52,6 @@
       <p id="message-text"></p>
     </div>
   </section>
-
-  <!-- The e-mail gate, in the look of HiveFin's sign-in page. -->
-  <div id="gate" class="gate" hidden>
-    <canvas id="aurora" class="aurora" aria-hidden="true"></canvas>
-    <div class="gate-col">
-      <div class="gate-frame" aria-hidden="true"></div>
-      <div class="gate-head">
-        <div class="gate-logo" aria-hidden="true">
-          <img src="assets/anduin-logo.png" alt="" class="mark">
-          <img src="assets/anduin-logo.png" alt="" class="word">
-        </div>
-        <h1>Confirm your e-mail</h1>
-        <p>To keep your documents private, enter the e-mail address this link was sent to.</p>
-        <div class="badge-row"><span class="badge"><svg class="ic" width="14" height="14"><use href="#i-shield"/></svg>Protected Session</span></div>
-      </div>
-      <form id="gate-form" class="gate-form" novalidate>
-        <label for="email">Your e-mail</label>
-        <input id="email" type="email" placeholder="name@example.com" autocomplete="email" inputmode="email" required>
-        <p id="gate-status" class="gate-err" role="alert"></p>
-        <button type="submit" id="go" class="gate-btn">Continue<svg class="ic" width="16" height="16"><use href="#i-right"/></svg></button>
-      </form>
-      <p class="gate-foot">Can't open your documents? Contact our <b>HR Team</b>.</p>
-    </div>
-  </div>
 
   <!-- The steps: the work on the canvas to the left, the action panel to the right. -->
   <div id="form-wrap" class="stage" hidden>
@@ -132,6 +107,7 @@
         <h1 id="done-title"></h1>
         <p id="done-text"></p>
         <div class="done-grid" id="done-grid"></div>
+        <p id="done-status" class="status" role="alert"></p>
       </div>
     </section>
   </div>

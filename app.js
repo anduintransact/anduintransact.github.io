@@ -1,9 +1,10 @@
 /**
  * The pre-boarding page. The link is `https://anduintransact.github.io/#<token>`: the token
  * stays in the fragment, which the browser never sends to the host, and goes to the API in a
- * header. The page draws itself from what `GET /state` answers: the e-mail gate first, then
- * the questions, then the documents signed in DocuSign, and a last step where the person
- * reviews their answers, ticks the confirmation and submits.
+ * header. The page draws itself from what `GET /state` answers: the questions, then the
+ * documents signed in DocuSign, and a last step where the person reviews their answers, ticks
+ * the confirmation and submits. The link opens straight onto the form; the token is the key.
+ * The last screen offers the signed copies to download.
  *
  * The layout is the design handoff "onboarding portal (2a)": a top bar with the step
  * progress, the work on a grey canvas to the left, and an action panel to the right that
@@ -44,23 +45,14 @@ const icon = (name, size) => {
   return svg
 }
 
-// ---- session: kept for this tab only, so a reload within two hours needs no second unlock --
-
 const token = location.hash.slice(1)
 const PREVIEW = token === 'preview'
 // A new link pasted into a tab already on this page changes only the fragment, which does not
 // reload the page: start over with the new token instead of keeping the old one.
 window.addEventListener('hashchange', () => location.reload())
-const store = {
-  get() { try { return sessionStorage.getItem('s:' + token) } catch { return null } },
-  set(v) { try { sessionStorage.setItem('s:' + token, v) } catch { /* private mode: ask again next time */ } },
-  clear() { try { sessionStorage.removeItem('s:' + token) } catch { /* nothing to clear */ } },
-}
 
 function headers(json) {
   const h = { 'x-invite-token': token }
-  const s = store.get()
-  if (s) h.authorization = 'Bearer ' + s
   if (json) h['content-type'] = 'application/json'
   return h
 }
@@ -77,13 +69,9 @@ async function call(method, path, body) {
 
 // ---- the screens ----------------------------------------------------------------------------
 
-let stopAurora = null
-
-/** Shows one screen. The top bar is on every screen but the gate; the aurora runs only there. */
+/** Shows one screen. */
 function show(id) {
-  for (const s of ['loading', 'message', 'gate', 'form-wrap']) $(s).hidden = s !== id
-  $('topbar').hidden = id === 'gate'
-  if (id !== 'gate' && stopAurora) { stopAurora(); stopAurora = null }
+  for (const s of ['loading', 'message', 'form-wrap']) $(s).hidden = s !== id
 }
 
 function message(title, text) {
@@ -95,7 +83,6 @@ function message(title, text) {
 const MESSAGES = {
   invalid: ['This link is no longer valid', 'This link does not exist or has expired. Please contact HR for a new one.'],
   submitted: ['We have received your form', 'This form was already submitted. HR will contact you if anything is missing.'],
-  locked: ['This link is locked', 'This link has been locked after too many wrong e-mail attempts. Please contact HR for a new one.'],
   busy: ['Try again later', 'Too many requests. Please wait a few minutes and open the link again.'],
   down: ['Could not open the form', 'The service did not answer. Please try again in a few minutes.'],
 }
@@ -104,119 +91,9 @@ async function load() {
   const res = await call('GET', '/state')
   const status = res.data && res.data.status
   if (status === 'open') return renderForm(res.data)
-  if (status === 'gate') return renderGate()
+  if (status === 'submitted') return renderSubmitted(res.data)
   const m = MESSAGES[status] || MESSAGES.down
   message(m[0], m[1])
-}
-
-function renderGate() {
-  store.clear()
-  show('gate')
-  if (!stopAurora) stopAurora = startAurora($('aurora'))
-  $('email').focus()
-}
-
-$('gate-form').addEventListener('submit', async (e) => {
-  e.preventDefault()
-  const form = $('gate-form')
-  const status = $('gate-status')
-  const button = $('go')
-  const email = $('email').value.trim()
-  status.textContent = ''
-  form.classList.remove('bad')
-  if (!/\S+@\S+\.\S+/.test(email)) {
-    form.classList.add('bad')
-    status.textContent = 'Enter the e-mail address this link was sent to.'
-    return
-  }
-  button.disabled = true
-  try {
-    const res = await call('POST', '/unlock', { email })
-    if (res.ok && res.data && res.data.session) {
-      store.set(res.data.session)
-      show('loading')
-      await load()
-      return
-    }
-    form.classList.add('bad')
-    if (res.status === 403) status.textContent = 'That e-mail does not match the address this link was sent to.'
-    else if (res.status === 423) status.textContent = 'This link has been locked after too many wrong attempts. Please contact HR.'
-    else if (res.status === 429) status.textContent = 'Too many attempts. Please wait a few minutes.'
-    else if (res.status === 404) status.textContent = 'This link is no longer valid. Please contact HR for a new one.'
-    else status.textContent = 'Could not check the address, please try again.'
-  } catch {
-    status.textContent = 'Could not connect, please try again.'
-  } finally {
-    button.disabled = false
-  }
-})
-
-/**
- * HiveFin's sign-in AuroraBackground shader (components/auth/AuroraBackground.tsx), sized to
- * the gate. Returns the function that stops it. Skipped, leaving the CSS gradients, when the
- * person asked for reduced motion or WebGL is not there.
- */
-function startAurora(canvas) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
-  const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
-  if (!gl) return null
-  const vs = 'attribute vec2 position;void main(){gl_Position=vec4(position,0.0,1.0);}'
-  const fs = `precision mediump float;uniform float iTime;uniform vec2 iResolution;
-#define NUM_OCTAVES 3
-float rand(vec2 n){return fract(sin(dot(n,vec2(12.9898,4.1414)))*43758.5453);}
-float noise(vec2 p){vec2 ip=floor(p);vec2 u=fract(p);u=u*u*(3.0-2.0*u);float res=mix(mix(rand(ip),rand(ip+vec2(1.0,0.0)),u.x),mix(rand(ip+vec2(0.0,1.0)),rand(ip+vec2(1.0,1.0)),u.x),u.y);return res*res;}
-float fbm(vec2 x){float v=0.0;float a=0.3;vec2 shift=vec2(100.0);mat2 rot=mat2(cos(0.5),sin(0.5),-sin(0.5),cos(0.50));for(int i=0;i<NUM_OCTAVES;++i){v+=a*noise(x);x=rot*x*2.0+shift;a*=0.4;}return v;}
-vec4 tanh4(vec4 x){vec4 e=exp(2.0*x);return (e-1.0)/(e+1.0);}
-void main(){vec2 shake=vec2(sin(iTime*1.2)*0.005,cos(iTime*2.1)*0.005);
-vec2 p=((gl_FragCoord.xy+shake*iResolution.xy)-iResolution.xy*0.5)/iResolution.y*mat2(6.0,-4.0,4.0,6.0);
-vec2 v;vec4 o=vec4(0.0);float f=2.0+fbm(p+vec2(iTime*5.0,0.0))*0.5;
-for(float i=0.0;i<35.0;i++){v=p+cos(i*i+(iTime+p.x*0.08)*0.025+i*vec2(13.0,11.0))*3.5+vec2(sin(iTime*3.0+i)*0.003,cos(iTime*3.5-i)*0.003);
-float tailNoise=fbm(v+vec2(iTime*0.5,i))*0.3*(1.0-(i/35.0));
-vec4 auroraColors=vec4(0.1+0.3*sin(i*0.2+iTime*0.4),0.3+0.5*cos(i*0.3+iTime*0.5),0.7+0.3*sin(i*0.4+iTime*0.3),1.0);
-vec4 c=auroraColors*exp(sin(i*i+iTime*0.8))/length(max(v,vec2(v.x*f*0.015,v.y*1.5)));
-float thin=smoothstep(0.0,1.0,i/35.0)*0.6;o+=c*(1.0+tailNoise*0.8)*thin;}
-o=tanh4(pow(o/100.0,vec4(1.6)));gl_FragColor=o*1.5;}`
-  const compile = (src, type) => {
-    const s = gl.createShader(type)
-    gl.shaderSource(s, src)
-    gl.compileShader(s)
-    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null
-  }
-  const v = compile(vs, gl.VERTEX_SHADER), f = compile(fs, gl.FRAGMENT_SHADER)
-  if (!v || !f) return null
-  const prog = gl.createProgram()
-  gl.attachShader(prog, v)
-  gl.attachShader(prog, f)
-  gl.linkProgram(prog)
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-  gl.useProgram(prog)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const pos = gl.getAttribLocation(prog, 'position')
-  gl.enableVertexAttribArray(pos)
-  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0)
-  const tLoc = gl.getUniformLocation(prog, 'iTime'), rLoc = gl.getUniformLocation(prog, 'iResolution')
-  const size = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    canvas.width = Math.max(1, canvas.clientWidth * dpr)
-    canvas.height = Math.max(1, canvas.clientHeight * dpr)
-    gl.viewport(0, 0, canvas.width, canvas.height)
-  }
-  size()
-  const ro = window.ResizeObserver ? new ResizeObserver(size) : null
-  if (ro) ro.observe(canvas)
-  const t0 = Date.now()
-  let raf = 0
-  const loop = () => {
-    gl.uniform1f(tLoc, (Date.now() - t0) * 0.001)
-    gl.uniform2f(rLoc, canvas.width, canvas.height)
-    gl.clearColor(0.043, 0.067, 0.125, 1.0)
-    gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-    raf = requestAnimationFrame(loop)
-  }
-  loop()
-  return () => { cancelAnimationFrame(raf); if (ro) ro.disconnect() }
 }
 
 // ---- the steps: the questions, the documents (in DocuSign), the review ------------------------
@@ -314,7 +191,7 @@ function renderSignDocs() {
       row.appendChild(toggle)
       host.appendChild(about)
     }
-    // HR's preview has no session to fetch with.
+    // HR's preview has no link to fetch with.
     if (!PREVIEW) {
       const download = el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Download ${d.label} (PDF)`, title: 'Download PDF' }, [icon('download', 15)])
       download.addEventListener('click', () => downloadDocument(d, download))
@@ -323,13 +200,12 @@ function renderSignDocs() {
   }
 }
 
-/** The document as DocuSign holds it now, saved through a blob so the session header goes along. */
-async function downloadDocument(d, button) {
+/** The document as DocuSign holds it now, saved through a blob so the token header goes along. */
+async function downloadDocument(d, button, status = $('status')) {
   button.disabled = true
-  $('status').textContent = ''
+  status.textContent = ''
   try {
     const res = await fetch(`${API}/doc/${d.n}`, { headers: headers(false) })
-    if (res.status === 401) { sessionExpired(); return }
     if (!res.ok) throw new Error(String(res.status))
     const url = URL.createObjectURL(await res.blob())
     const a = el('a', { href: url, download: `${d.label}.pdf` })
@@ -338,7 +214,7 @@ async function downloadDocument(d, button) {
     a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   } catch {
-    $('status').textContent = 'Could not download the document, please try again.'
+    status.textContent = 'Could not download the document, please try again.'
   } finally {
     button.disabled = false
   }
@@ -507,13 +383,13 @@ async function saveDraft() {
   try {
     const res = await call('POST', '/draft', { values })
     if (res.ok) lastSaved = json
-    // The session ran out while typing: say so now, not at submit, while the words are fresh.
-    else if (res.status === 401) sessionExpired()
+    // The link ran out while typing: say so now, not at submit, while the words are fresh.
+    else if (res.status === 404) linkGone()
   } catch { /* the next pause tries again */ }
 }
-function sessionExpired() {
+function linkGone() {
   clearTimeout(timer)
-  message('Your session has expired', 'Please open the link again and enter your e-mail once more. What you typed before the session ended has been kept.')
+  message(MESSAGES.invalid[0], MESSAGES.invalid[1])
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDraft() })
 
@@ -550,7 +426,7 @@ async function startSigning() {
   $('ds-note').textContent = 'Opening DocuSign…'
   try {
     const res = await call('POST', '/signing-session')
-    if (res.status === 401) { sessionExpired(); return }
+    if (res.status === 404) { linkGone(); return }
     if (res.status === 409) { await checkSigned(); return }
     if (!res.ok || !res.data || !res.data.url) throw new Error((res.data && res.data.error) || 'session')
     await loadDocuSignScript(res.data.js_url)
@@ -591,7 +467,7 @@ async function checkSigned() {
   $('ds-note').textContent = 'Checking with DocuSign…'
   try {
     const res = await call('POST', '/signing-check')
-    if (res.status === 401) { sessionExpired(); return }
+    if (res.status === 404) { linkGone(); return }
     if (res.ok && res.data && res.data.signed) {
       signed = true
       status.textContent = ''
@@ -621,23 +497,43 @@ function showErrors(errors) {
   if (first) first.focus()
 }
 
-/** The last screen: a check, the start date, one card per document and one for the details. */
+/**
+ * The last screen: a check, what happens next, and each signed document to download. Also
+ * what a submitted link opens on later, so the person can fetch their copies again.
+ */
 function renderDone() {
   submitted = true
-  const now = new Date()
   $('form').hidden = true
   $('progress').hidden = true
   $('done-title').textContent = displayName ? `You're all set, ${displayName}` : "You're all set"
   const text = $('done-text')
-  text.textContent = docs.length ? 'Thank you — your documents are signed and HR has your details.' : 'Thank you — HR has your details.'
+  text.textContent = docs.length
+    ? 'Thank you — your documents are signed and HR has your details. Our HR team will review your documents, ' +
+      'add the company’s signature and e-mail you the completed copies.'
+    : 'Thank you — HR has your details.'
   if (startDate) text.append(' See you on ', el('b', { text: longDate(startDate) }), '.')
+  if (docs.length) text.append(' In the meantime, you can download what you signed below.')
   const grid = $('done-grid')
   grid.textContent = ''
-  const card = (name, meta) => el('div', { class: 'done-card' }, [el('div', { class: 'tile' }, [icon('file', 16)]), el('div', {}, [el('div', { class: 'name', text: name }), el('div', { class: 'meta', text: meta })])])
-  docs.forEach((d) => grid.appendChild(card(d.label, 'Signed in DocuSign')))
-  grid.appendChild(card('Your details', 'Submitted ' + dayOf(now)))
+  for (const d of docs) {
+    const download = el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Download ${d.label} (PDF)`, title: 'Download PDF' }, [icon('download', 15)])
+    download.addEventListener('click', () => downloadDocument(d, download, $('done-status')))
+    grid.appendChild(el('div', { class: 'done-card' }, [
+      el('div', { class: 'tile' }, [icon('file', 16)]),
+      el('div', { class: 'grow' }, [el('div', { class: 'name', text: d.label }), el('div', { class: 'meta', text: 'Signed by you · awaiting the company’s signature' })]),
+      download,
+    ]))
+  }
   $('done').hidden = false
   window.scrollTo(0, 0)
+}
+
+/** A link already submitted, opened again: the last screen, with the downloads. */
+function renderSubmitted(state) {
+  displayName = state.display_name || ''
+  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label }))
+  show('form-wrap')
+  renderDone()
 }
 
 $('form').addEventListener('submit', async (e) => {
@@ -664,7 +560,7 @@ $('form').addEventListener('submit', async (e) => {
       return
     }
     submit.disabled = false
-    if (res.status === 401) { sessionExpired(); return }
+    if (res.status === 404) { linkGone(); return }
     if (res.data && res.data.errors) {
       go(0)
       showErrors(res.data.errors)
