@@ -255,10 +255,9 @@ function updateSide() {
     $('pill-text').textContent = signed ? 'Signed' : 'Not signed yet'
     $('sign-start').hidden = signed
     $('sign-start').disabled = PREVIEW
-    if (!$('ds-host').firstChild) {
-      $('ds-note').textContent = signed
-        ? 'Your documents are signed. Continue to the last step.'
-        : PREVIEW ? 'DocuSign opens here when the candidate clicks Sign documents.' : 'Click Sign documents to open them here.'
+    if (signed && !PREVIEW) showSignedDocs()
+    else if (!$('ds-host').firstChild) {
+      $('ds-note').textContent = PREVIEW ? 'DocuSign opens here when the candidate clicks Sign documents.' : 'Click Sign documents to open them here.'
     }
     // HR's preview walks every step without signing; the candidate must sign first.
     $('next').disabled = !signed && !PREVIEW
@@ -460,6 +459,36 @@ async function startSigning() {
   }
 }
 $('sign-start').addEventListener('click', startSigning)
+
+let signedShown = false
+
+/**
+ * Once signed, DocuSign's own view is gone: the signed documents take its place, dimmed, under a
+ * line that says what to do next. Each is fetched like a download and framed as a blob (the
+ * page's CSP allows blob: frames for this). A document that will not load leaves the line alone.
+ */
+async function showSignedDocs() {
+  if (signedShown) return
+  signedShown = true
+  $('ds-note').textContent = ''
+  const stack = el('div', { class: 'signed-docs', 'aria-hidden': 'true' })
+  const cover = el('div', { class: 'signed-cover' }, [el('div', { class: 'signed-msg' }, [
+    el('span', { class: 'circle done' }, [icon('check', 16)]),
+    el('p', { class: 'title', text: docs.length === 1 ? 'Your document is signed' : 'Your documents are signed' }),
+    el('p', { text: 'Click Continue to review your details and submit.' }),
+  ])])
+  const host = $('ds-host')
+  host.textContent = ''
+  host.append(stack, cover)
+  for (const d of docs) {
+    try {
+      const res = await fetch(`${API}/doc/${d.n}`, { headers: headers(false) })
+      if (!res.ok) continue
+      const url = URL.createObjectURL(await res.blob())
+      stack.appendChild(el('iframe', { src: `${url}#toolbar=0&navpanes=0`, title: d.label, tabindex: '-1' }))
+    } catch { /* the line on top still says what to do */ }
+  }
+}
 
 /** Asks the API whether DocuSign has the envelope completed; the browser's word is not enough. */
 async function checkSigned() {

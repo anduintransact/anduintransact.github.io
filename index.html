@@ -11,11 +11,12 @@
   documents are signed in DocuSign's own signing view, framed here (Focused View), and that
   view only runs through DocuSign's script, served by DocuSign. Its demo hosts are listed;
   going live swaps them for js.docusign.com, apps.docusign.com and www.docusign.net.
+  blob: frames show the signed copies, fetched with the token, once DocuSign's view has closed.
   (frame-ancestors cannot be set from a meta tag; the page is framed on purpose by HiveFin's
   invite dialog for its preview. That frame must not be sandboxed without allow-same-origin:
   an opaque origin makes 'self' match nothing and the script is refused.)
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://js-d.docusign.com; style-src 'self'; frame-src https://apps-d.docusign.com https://demo.docusign.net; img-src 'self' data:; font-src 'self'; connect-src https://xecrgruemilgdimrbgec.supabase.co https://js-d.docusign.com https://apps-d.docusign.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://js-d.docusign.com; style-src 'self'; frame-src https://apps-d.docusign.com https://demo.docusign.net blob:; img-src 'self' data:; font-src 'self'; connect-src https://xecrgruemilgdimrbgec.supabase.co https://js-d.docusign.com https://apps-d.docusign.com; base-uri 'none'; form-action 'none'">
 <meta name="api-base" content="https://xecrgruemilgdimrbgec.supabase.co/functions/v1/form">
 <title>New hire onboarding — Anduin</title>
 <link rel="stylesheet" href="style.css">
