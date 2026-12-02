@@ -1,9 +1,9 @@
 /**
  * The pre-boarding page. The link is `https://anduintransact.github.io/#<token>`: the token
  * stays in the fragment, which the browser never sends to the host, and goes to the API in a
- * header. The page draws itself from what `GET /state` answers: the questions, then the
- * documents signed in DocuSign, and a last step where the person reviews their answers, ticks
- * the confirmation and submits. The link opens straight onto the form; the token is the key.
+ * header. The page draws itself from what `GET /state` answers: the questions (none on a new
+ * link for rejected documents), then the documents signed in DocuSign, and a last step where
+ * the person reviews their answers, ticks the confirmation and submits. The link opens straight onto the form; the token is the key.
  * The last screen offers the signed copies to download.
  *
  * The layout is the design handoff "onboarding portal (2a)": a top bar with the step
@@ -162,7 +162,7 @@ function renderForm(state) {
   docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, note: d.note || null, company_signs: !!d.company_signs }))
   signed = state.signed === true
   renderSignDocs()
-  steps = [{ kind: 'form' }, ...(docs.length ? [{ kind: 'sign' }] : []), { kind: 'finish' }]
+  steps = [...(inputs.length ? [{ kind: 'form' }] : []), ...(docs.length ? [{ kind: 'sign' }] : []), { kind: 'finish' }]
 
   const list = $('steps')
   list.textContent = ''
@@ -277,8 +277,8 @@ function updateSide() {
     if (done) circle.appendChild(icon('check', 12)); else circle.textContent = String(k)
     list.appendChild(el('div', { class: 'row' }, [circle, el('span', { class: 'name', text: name }), el('span', { class: 'state', text: done ? 'Done' : 'Not done yet' })]))
   }
-  row(1, 'Your details', inputs.every((i) => !i.required || i.value.trim() !== ''))
-  if (docs.length) row(2, docs.length === 1 ? docs[0].label : `${docs.length} documents signed in DocuSign`, signed)
+  if (inputs.length) row(1, 'Your details', inputs.every((i) => !i.required || i.value.trim() !== ''))
+  if (docs.length) row(inputs.length ? 2 : 1, docs.length === 1 ? `${docs[0].label}, signed in DocuSign` : `${docs.length} documents signed in DocuSign`, signed)
   updateSubmit()
 }
 
@@ -286,6 +286,7 @@ function updateSide() {
 function renderSummary() {
   const host = $('summary')
   host.textContent = ''
+  if (!inputs.length) host.append(el('dd', { text: 'This link asks no questions. Tick the confirmation and submit.' }))
   for (const i of inputs) {
     const label = $('sections').querySelector(`label[for="${i.id}"]`)
     host.append(el('dt', { text: label ? label.firstChild.textContent : i.id }), el('dd', { text: i.value.trim() || '—' }))
@@ -537,9 +538,9 @@ function renderDone() {
   $('done-title').textContent = displayName ? `You're all set, ${displayName}` : "You're all set"
   const text = $('done-text')
   text.textContent = docs.length
-    ? 'Thank you — your documents are signed and HR has your details. Our HR team will review your documents' +
-      (docs.some((d) => d.company_signs) ? ', add the company’s signature' : '') + ' and e-mail you the completed copies.'
-    : 'Thank you — HR has your details.'
+    ? 'Thank you — your form is with HR. They will review your signed documents' +
+      (docs.some((d) => d.company_signs) ? ', have Anduin sign them in DocuSign,' : '') + ' and e-mail you the final copies.'
+    : 'Thank you — your form is with HR.'
   if (startDate) text.append(' See you on ', el('b', { text: longDate(startDate) }), '.')
   if (docs.length) text.append(' In the meantime, you can download what you signed below.')
   const grid = $('done-grid')
@@ -549,7 +550,7 @@ function renderDone() {
     download.addEventListener('click', () => downloadDocument(d, download, $('done-status')))
     grid.appendChild(el('div', { class: 'done-card' }, [
       el('div', { class: 'tile' }, [icon('file', 16)]),
-      el('div', { class: 'grow' }, [el('div', { class: 'name', text: d.label }), el('div', { class: 'meta', text: d.company_signs ? 'Signed by you · awaiting the company’s signature' : 'Signed by you' })]),
+      el('div', { class: 'grow' }, [el('div', { class: 'name', text: d.label }), el('div', { class: 'meta', text: d.company_signs ? 'Signed by you · Anduin signs after HR’s review' : 'Signed by you' })]),
       download,
     ]))
   }
