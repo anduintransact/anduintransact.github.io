@@ -266,13 +266,13 @@ function updateSide() {
     updateChips()
     $('sign-tip').hidden = signed
     $('sign-tip').textContent = ''
-    $('sign-tip').append(`When you have signed ${docs.length === 1 ? 'it' : docs.length === 2 ? 'both' : 'them all'}, click `, el('b', { text: 'Finish signing' }), ' at the bottom of DocuSign, then Continue.')
+    // Not the button's name: production DocuSign labels it Submit, the demo Finish signing.
+    $('sign-tip').append(`When you have signed ${docs.length === 1 ? 'it' : docs.length === 2 ? 'both' : 'them all'}, click the button at the bottom of DocuSign to finish, then `, el('b', { text: 'Continue' }), '.')
     if (signed && !PREVIEW) showSignedDocs()
     else if (!$('ds-host').firstChild && $('ds-load').hidden) {
       dsMessage(PREVIEW ? ['DocuSign opens here', 'The candidate signs here when they click Sign documents.'] : ['Your documents open here', 'Click Sign documents to open them in DocuSign.'])
     }
-    // HR's preview walks every step without signing; the candidate must sign first.
-    $('next').disabled = !signed && !PREVIEW
+    // Continue stays live before the signature: it asks DocuSign (see the click handler).
     // The documents open on arrival, once per visit: a person who left DocuSign, or saw it
     // fail, reopens it with the button rather than having it spring back at them.
     if (!signed && !PREVIEW && !signingAutoOpened && !$('ds-host').firstChild) {
@@ -337,6 +337,13 @@ $('consent').addEventListener('change', updateSubmit)
 $('back').addEventListener('click', () => go(current - 1))
 $('next').addEventListener('click', () => {
   if ($('next').disabled) return
+  if (steps[current].kind === 'sign' && !signed && !PREVIEW) {
+    // Production DocuSign may never tell the page the signing ended (no sessionEnd), so Continue
+    // asks the API, which asks DocuSign; the step only moves on once it says completed.
+    $('next').disabled = true
+    checkSigned().then(() => { if (signed) go(current + 1) })
+    return
+  }
   if (steps[current].kind === 'form' && !PREVIEW) {
     // Every answer checked before moving on, as the server will check it at submit: a bad
     // one found only then would send the person back here after they had signed.
@@ -505,6 +512,10 @@ async function startSigning() {
     })
     $('ds-host').textContent = ''
     dsLoading(2)
+    // DocuSign asks a new signer to accept its e-signature disclosure before the documents and
+    // says `ready` only after that, so the cover comes off once its frame has loaded (load does
+    // not bubble; a capture listener on the host still hears it).
+    $('ds-host').addEventListener('load', () => dsClear(), { capture: true, once: true })
     signing.mount('#ds-host')
   } catch {
     dsMessage(['Could not open DocuSign', 'Please try again in a moment, or contact HR if it keeps failing.'])
@@ -550,7 +561,7 @@ async function checkSigned() {
     const res = await call('POST', '/signing-check')
     if (res.status === 404) { linkGone(); return }
     if (res.ok && res.data && res.data.signed) signed = true
-    else failed = ['DocuSign has not confirmed the signature yet', 'Wait a moment, then click Sign documents again.']
+    else failed = ['DocuSign has not confirmed the signature yet', 'Finish signing in DocuSign, then click Continue. Sign documents opens it again.']
   } catch {
     failed = ['Could not reach the service', 'Please try again.']
   }
