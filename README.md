@@ -13,8 +13,10 @@ goes back there on submit.
 |------|------------|
 | `index.html` | The page: a content-security policy that allows nothing but this origin, the API and DocuSign's signing view and script, and the mount points the script fills. |
 | `app.js` | The questions, the documents signed in DocuSign's Focused View, the review with its confirmation tick, the submit, the done screen with the signed copies to download. |
-| `style.css` | The design handoff "onboarding portal (2a)": Anduin tokens, top bar with step progress, document canvas and action panel. |
-| `assets/anduin-logo.png` | The Anduin logo in the header, a copy of `hivefin-app/public/anduin-padded-logo.png`. |
+| `style.css` | The redesign handoff "Signing screens (Anduin 2026 brand)": a navy rail with the steps and buttons on the left, the step's work on a white stage framed with corner nodes to the right. |
+| `assets/anduin-logo-white.png` | The white Anduin logo at the top of the navy rail. |
+| `assets/fonts/` | Manrope 400/500/600 and IBM Plex Mono 400/500 (Latin, Latin Extended, Vietnamese), with their licences (OFL). |
+| `assets/email/` | The images of the invitation and completed e-mails HiveFin sends; the e-mails load them from here, so they must be published before they go out. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 
 The source of truth is `onboarding/site/` in the HiveFin repository; this repository is

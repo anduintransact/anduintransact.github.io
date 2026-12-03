@@ -1,195 +1,239 @@
 /*
- * The look is the design handoff "New-hire onboarding portal (option 2a)": HiveFin's Anduin
- * tokens (the same palette as hivefin-app/app/globals.css), white hairline surfaces, 4px
- * corners, 13/20 body text, primary-4 actions. Written out here because this page is served from GitHub Pages with no stylesheet
- * to share.
+ * The look is the redesign handoff "Signing screens (Anduin 2026 brand)": a navy rail on the left
+ * holding the logo, the steps (the current one with its detail) and the buttons, and the step's
+ * work on a white stage to the right, framed by a hairline with a black node at each corner. The
+ * 2026 system covers brand only, so the product states follow its rules: square corners, black or
+ * white buttons, mono uppercase labels, coral for "current", a check square for "done", no green.
+ * Class names are short forms of the handoff's `screens/signing.css`. Written out here because
+ * this page is served from GitHub Pages with no stylesheet to share.
  */
+
+/* Manrope and IBM Plex Mono, served from here (the CSP allows fonts from this origin only), split
+   by script so a page in English fetches the Latin files only. OFL, see assets/fonts/OFL-*.txt. */
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/manrope-vietnamese-400-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/manrope-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20CF,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/manrope-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/manrope-vietnamese-500-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/manrope-latin-ext-500-normal.woff2") format("woff2"); unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20CF,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/manrope-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 600; font-display: swap; src: url("assets/fonts/manrope-vietnamese-600-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 600; font-display: swap; src: url("assets/fonts/manrope-latin-ext-600-normal.woff2") format("woff2"); unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20CF,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Manrope"; font-style: normal; font-weight: 600; font-display: swap; src: url("assets/fonts/manrope-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/ibm-plex-mono-vietnamese-400-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/ibm-plex-mono-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20CF,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/ibm-plex-mono-vietnamese-500-normal.woff2") format("woff2"); unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/ibm-plex-mono-latin-ext-500-normal.woff2") format("woff2"); unicode-range: U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20CF,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 
 :root {
   color-scheme: light;
-  /* Anduin legacy tokens, OKLCH (assets/colors_and_type.css of the handoff). */
-  --gray-0: #fff;
-  --gray-1: oklch(.9846 .0017 247.84);
-  --gray-2: oklch(.9515 .0046 258.32);
-  --gray-3: oklch(.9336 .0058 264.53);
-  --gray-4: oklch(.8618 .0141 258.35);
-  --gray-5: oklch(.7073 .0268 263.28);
-  --gray-6: oklch(.6528 .0316 266.24);
-  --gray-7: oklch(.5371 .0337 264.24);
-  --gray-8: oklch(.3544 .0326 260.94);
-  --gray-9: oklch(.2776 .0341 255.81);
-  --primary-1: oklch(.9474 .0256 221.57);
-  --primary-4: oklch(.5679 .1784 254.76);
-  --primary-5: oklch(.4682 .1548 255.23);
-  --success-1: oklch(.9276 .0541 150.91);
-  --success-2: oklch(.8592 .1078 149.75);
-  --success-4: oklch(.6149 .1634 148.21);
-  --success-5: oklch(.5075 .136 146.46);
-  --warning-1: oklch(.9549 .0496 88.08);
-  --warning-2: oklch(.912 .0811 83.56);
-  --warning-3: oklch(.8282 .1628 78.73);
-  --warning-4: oklch(.7325 .1512 75.97);
-  --warning-5: oklch(.5329 .1098 82);
-  --danger-4: oklch(.5948 .2165 26.91);
-  --fg-default: var(--gray-8); --fg-strong: var(--gray-9); --fg-muted: var(--gray-7); --fg-subtle: var(--gray-6);
-  --border-hairline: var(--gray-3); --border-default: var(--gray-4);
-  --shadow-card: 0 1px 2px 0 oklch(0 0 0 / .04);
-  --shadow-page: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 1px rgba(0, 0, 0, .03);
-  --font-sans: system-ui, -apple-system, Roboto, Oxygen, Cantarell, Ubuntu, "Segoe UI", sans-serif;
+  /* Anduin 2026 tokens (the handoff's tokens.css). */
+  --black: #141414;
+  --white: #ffffff;
+  --navy: #152a50;
+  --blue-400: #48aff0;
+  --blue: #1075dc;
+  --blue-50: #dcf2fa;
+  --coral: #ef6445;
+  --mist: #e7e9ed;
+  --neutral-1: #e0e0e0;
+  --neutral-2: #c2c2c2;
+  --neutral-3: #a3a3a3;
+  --neutral-4: #858585;
+  --neutral-5: #666666;
+  --neutral-6: #474747;
+  /* Error text on white: the brand has no red, and coral itself is too light for small text. */
+  --error: #b8391d;
+  --sans: Manrope, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --mono: "IBM Plex Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
-html, body { height: 100%; }
-body { margin: 0; font: 400 13px/20px var(--font-sans); color: var(--fg-default); background: var(--gray-2); -webkit-font-smoothing: antialiased; }
-h1, h2, h3, p { margin: 0; }
+html, body { min-height: 100%; }
+body { margin: 0; font: 400 16px/1.5 var(--sans); color: var(--black); background: var(--white); -webkit-font-smoothing: antialiased; }
+h1, h2, p, ol, ul, dl, dd { margin: 0; }
+ol, ul { padding: 0; list-style: none; }
 button { font: inherit; }
-.ic { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.muted { color: var(--fg-muted); }
-.small { font-size: 12px; line-height: 16px; }
+a { color: var(--blue); }
+a:hover { color: #0158ae; }
+.g { flex: none; fill: currentColor; }
+.mono { font: 400 12px/1.3 var(--mono); text-transform: uppercase; }
+.muted { color: var(--neutral-5); }
 [hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--blue-400); outline-offset: 2px; }
 
-/* ---- the frame -------------------------------------------------------------------------- */
-/* The frame fills the window: the canvas scrolls on its own while the panel stays put. */
-.app { height: 100%; display: flex; flex-direction: column; }
-.topbar { flex: none; height: 56px; background: #fff; border-bottom: 1px solid var(--border-hairline); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 24px; }
-.topbar .logo { grid-column: 1; height: 22px; width: auto; display: block; }
-/* Columns pinned, so the name stays right when the progress is hidden (Done, messages). */
-.progress { grid-column: 2; display: flex; align-items: center; gap: 14px; }
-.who { grid-column: 3; }
-.step-text { font-size: 12px; line-height: 16px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.segs { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; width: 180px; }
-.segs li { flex: 1; height: 4px; border-radius: 9999px; background: var(--gray-3); }
-.segs li.current { background: var(--primary-4); }
-.segs li.done { background: var(--success-4); }
-.who { justify-self: end; display: flex; align-items: center; gap: 8px; }
-.who-name { font: 500 13px/20px var(--font-sans); color: var(--fg-strong); }
-.avatar { width: 28px; height: 28px; border-radius: 9999px; background: var(--primary-4); color: #fff; display: flex; align-items: center; justify-content: center; font: 600 12px var(--font-sans); }
-.banner { flex: none; background: var(--warning-1); border-bottom: 1px solid var(--warning-4); color: var(--warning-5); padding: 8px 24px; font-size: 13px; }
-.center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
-.card { background: #fff; border: 1px solid var(--border-hairline); border-radius: 4px; box-shadow: var(--shadow-card); padding: 24px; }
-.note { max-width: 480px; width: 100%; }
-.note h1 { font: 600 18px/26px var(--font-sans); color: var(--fg-strong); margin-bottom: 6px; }
+/* ---- the frame: the navy rail and the main column ---------------------------------------- */
+.app { min-height: 100vh; display: flex; }
+.top { flex: none; height: 64px; display: flex; align-items: center; gap: 16px; }
+.logo { display: block; height: 22px; width: auto; }
 
+.rail { flex: none; width: 480px; display: flex; flex-direction: column; padding: 0 48px 40px; background: var(--navy); color: var(--white); }
+.eyebrow { margin-top: 48px; display: flex; align-items: center; gap: 8px; font: 400 14px/1.3 var(--mono); text-transform: uppercase; }
+.motif { flex: none; fill: var(--blue-400); }
+.rail-body { flex: 1; display: flex; flex-direction: column; }
 
-/* ---- the steps: canvas + action panel ------------------------------------------------------- */
-.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.stage-form { flex: 1; min-height: 0; display: flex; }
-.canvas { flex: 1; min-width: 0; overflow: auto; padding: 32px 40px; }
-.panel { width: 100%; }
-.ds-note { max-width: 720px; margin: 0 auto; font-size: 13px; line-height: 20px; color: var(--fg-muted); padding: 40px 0; text-align: center; }
-.ds-note:empty { display: none; }
-/* DocuSign's signing view. docusign.js gives its frame an inline `height: 100%` (min 400px)
-   and warns when the host does not fit the window, so the host gets a definite height: the
-   window less the top bar (56px) and the canvas padding (2 × 32px). */
-#ds-host { max-width: 900px; margin: 0 auto; }
-#ds-host:not(:empty) { height: calc(100dvh - 120px); min-height: 480px; background: #fff; box-shadow: var(--shadow-page); }
-#ds-host iframe { display: block; border: 0; }
-/* After signing: the signed copies, dimmed and inert, under the line that says what is next. */
-#ds-host { position: relative; }
-.signed-docs { position: absolute; inset: 0; overflow: hidden; opacity: .35; filter: grayscale(.3); pointer-events: none; }
-.signed-docs iframe { width: 100%; height: 100%; }
-.signed-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .55); }
-.signed-msg { text-align: center; background: #fff; border: 1px solid var(--border-hairline); border-radius: 4px; box-shadow: var(--shadow-card); padding: 24px 32px; max-width: 360px; }
-.signed-msg .circle { width: 32px; height: 32px; margin: 0 auto 12px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background: var(--success-4); color: #fff; }
-.signed-msg .circle .ic { stroke-width: 3; }
-.signed-msg .title { font: 600 15px/22px var(--font-sans); color: var(--fg-strong); margin-bottom: 4px; }
-.signed-msg p { font-size: 13px; line-height: 20px; color: var(--fg-muted); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main .top { padding: 0 48px; justify-content: flex-end; }
+.banner { margin-right: auto; padding: 6px 12px; background: var(--blue-50); font: 400 12px/1.3 var(--mono); text-transform: uppercase; }
+.user { display: flex; align-items: center; gap: 12px; font: 500 14px/1 var(--sans); }
+.avatar { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--coral); color: var(--black); font: 500 13px/1 var(--mono); }
 
-.side { flex: none; width: 360px; background: #fff; border-left: 1px solid var(--border-hairline); display: flex; flex-direction: column; }
-.side-body { flex: 1; min-height: 0; overflow: auto; padding: 24px; }
-.eyebrow { font: 600 11px/16px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-subtle); }
-.side-title { font: 600 20px/28px var(--font-sans); color: var(--fg-strong); margin-top: 4px; }
-.pill-row { margin-top: 8px; }
-.pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; border-radius: 9999px; font: 500 11px var(--font-sans); white-space: nowrap; background: var(--warning-1); color: var(--warning-5); }
-.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warning-4); }
-.pill.signed { background: var(--success-1); color: var(--success-5); }
-.pill.signed .dot { background: var(--success-4); }
-.help { margin-top: 14px; font-size: 13px; line-height: 20px; color: var(--fg-muted); text-wrap: pretty; }
-.links { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
-.linkb { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: 500 13px/20px var(--font-sans); color: var(--primary-4); cursor: pointer; text-decoration: none; }
-.linkb:hover { text-decoration: underline; }
-.about { align-self: stretch; padding: 10px 12px; background: var(--primary-1); border-radius: 4px; color: var(--fg-default); font-size: 13px; line-height: 20px; }
-.about p + p { margin-top: 8px; }
-.doc-name { display: flex; align-items: center; gap: 8px; font: 500 13px/20px var(--font-sans); color: var(--fg-strong); }
-/* The ? beside a document's name, and its download: icons only, named for screen readers. */
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--primary-4); cursor: pointer; }
-.icon-btn:hover { background: var(--primary-1); }
-.icon-btn:disabled { opacity: .5; cursor: default; }
-.doc-name .icon-btn:first-of-type { margin-left: -2px; }
-.sign-row { display: flex; margin-top: 20px; }
-.side-foot { flex: none; padding: 16px 24px; border-top: 1px solid var(--border-hairline); display: flex; gap: 8px; }
-.status { min-height: 16px; margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--danger-4); }
+/* The stage has a definite height: docusign.js sizes its frame to its host and warns when the host does not fit the window. */
+.stagewrap { flex: 1; display: flex; padding: 0 48px 40px; }
+.stage { position: relative; flex: 1; min-width: 0; height: calc(100dvh - 104px); min-height: 560px; border: 1px solid var(--neutral-2); }
+/* The brand's FrameLines: a 9px black node on each corner of the frame. */
+.stage::after { content: ""; position: absolute; inset: -5px; z-index: 3; pointer-events: none;
+  background:
+    linear-gradient(var(--black), var(--black)) left top / 9px 9px no-repeat,
+    linear-gradient(var(--black), var(--black)) right top / 9px 9px no-repeat,
+    linear-gradient(var(--black), var(--black)) left bottom / 9px 9px no-repeat,
+    linear-gradient(var(--black), var(--black)) right bottom / 9px 9px no-repeat; }
+.panel { position: absolute; inset: 0; overflow: auto; }
+.center { display: flex; align-items: center; justify-content: center; padding: 40px 48px; }
+.stage h2 { font: 500 24px/1.3 var(--sans); letter-spacing: -0.02em; }
 
-.btn1 { flex: 1; height: 36px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--primary-4); color: #fff; font: 500 13px/20px var(--font-sans); cursor: pointer; }
-.btn1:hover { background: var(--primary-5); }
-.btn1[disabled] { opacity: .45; cursor: not-allowed; background: var(--primary-4); }
-.btn2 { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 14px 0 10px; border: 1px solid var(--border-default); border-radius: 4px; background: #fff; color: var(--fg-strong); font: 500 13px/20px var(--font-sans); cursor: pointer; }
-.btn2 .ic { stroke-width: 1.8; }
-.btn2:hover { background: var(--gray-1); }
+/* ---- the steps on the rail --------------------------------------------------------------- */
+.steps { margin-top: 56px; display: flex; flex-direction: column; }
+.step { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 20px; padding: 18px 0; border-top: 1px solid var(--neutral-6); }
+.step:last-child { border-bottom: 1px solid var(--neutral-6); }
+.num { width: 16px; height: 16px; margin-top: 8px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--neutral-4); }
+.step.done .num { background: var(--white); border-color: var(--white); color: var(--navy); }
+.step.current:not(.done) .num { background: var(--coral); border-color: var(--coral); }
+.step .title { font: 500 18px/32px var(--sans); }
+.step.current .title { font-size: 21px; letter-spacing: -0.02em; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.lead { margin-top: 4px; }
 
-/* ---- your details ------------------------------------------------------------------------- */
-#panel-form { max-width: 600px; margin: 0 auto; padding-top: 24px; display: flex; flex-direction: column; gap: 16px; }
-#panel-finish { max-width: 600px; margin: 0 auto; padding-top: 24px; }
-#panel-finish section { background: #fff; border: 1px solid var(--border-hairline); border-radius: 4px; box-shadow: var(--shadow-card); padding: 24px; }
-#panel-finish h2 { font: 600 15px/22px var(--font-sans); color: var(--fg-strong); margin-bottom: 12px; }
-.summary { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 16px; font-size: 13px; line-height: 20px; }
-.summary dt { color: var(--fg-muted); }
-.summary dd { color: var(--fg-strong); overflow-wrap: anywhere; }
-#panel-form section { background: #fff; border: 1px solid var(--border-hairline); border-radius: 4px; box-shadow: var(--shadow-card); padding: 24px; }
-#panel-form h2 { font: 600 15px/20px var(--font-sans); color: var(--fg-strong); }
-#panel-form .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+/* The documents: on the rail between hairlines, white on navy; on the stage, black on white. */
+.docs { margin-top: 24px; border-top: 1px solid var(--neutral-6); }
+.doc { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--neutral-6); }
+.doc .idx { flex: none; width: 28px; padding-top: 3px; font: 400 14px/1.3 var(--mono); }
+.doc .txt { flex: 1; min-width: 0; }
+.doc .name { font: 500 16px/1.4 var(--sans); overflow-wrap: anywhere; }
+.doc .state { margin-top: 2px; }
+.doc .acts { align-self: center; display: flex; gap: 4px; }
+.doc.open { border-bottom: 0; }
+.ib { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0; background: none; border: 0; border-radius: 0; color: inherit; cursor: pointer; font: 500 15px/1 var(--mono); }
+.ib:hover, .ib[aria-expanded="true"] { background: var(--black); }
+.ib:disabled { opacity: .5; cursor: default; }
+.about { padding: 0 0 14px 42px; border-bottom: 1px solid var(--neutral-6); font: 400 14px/1.6 var(--sans); }
+.about .mono { margin-bottom: 4px; }
+.about p + p:not(.mono) { margin-top: 8px; }
+.tip { margin-top: 20px; font: 400 14px/1.6 var(--sans); }
+.tip b { font-weight: 600; }
+.consent { margin-top: 24px; display: flex; align-items: flex-start; gap: 12px; font: 400 14px/1.6 var(--sans); cursor: pointer; }
+.consent input { appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 3px 0 0; border: 2px solid var(--white); border-radius: 0; background: transparent; cursor: pointer; }
+.consent input:checked { background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23152a50' d='M6 13.2 1.4 8.6l1.6-1.6L6 10l7-7 1.6 1.6z'/%3E%3C/svg%3E") center / 12px no-repeat; }
+
+.stage .docs { margin-top: 16px; border-top-color: var(--neutral-1); }
+.stage .doc { border-bottom-color: var(--neutral-1); }
+.stage .doc .state { color: var(--neutral-5); }
+.stage .ib:hover { background: var(--mist); }
+
+/* A problem, said in a line with a coral square: white on the rail, black on the stage. */
+.status { margin-top: 20px; display: flex; gap: 10px; font: 400 14px/1.5 var(--sans); }
+.status::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 8px; background: var(--coral); }
+.status:empty { display: none; }
+
+/* Buttons: square, white on the rail; Back a text button with a chevron. */
+.actions { margin-top: auto; padding-top: 32px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.btn { height: 48px; padding: 0 24px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 0; font: 500 16px/1 var(--sans); cursor: pointer; }
+.btn-solid { margin-left: auto; background: var(--white); color: var(--black); border-color: var(--white); }
+.btn-solid[disabled] { background: transparent; border-color: var(--neutral-6); color: var(--neutral-3); cursor: not-allowed; }
+.btn-text { padding: 0 4px; background: none; color: inherit; }
+
+/* ---- the marks on white: done navy with a check, current coral (pulsing), upcoming empty --- */
+.mk { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--neutral-2); color: var(--white); }
+.done > .mk, .mk.big { background: var(--navy); border-color: var(--navy); }
+.cur > .mk { background: var(--coral); border-color: var(--coral); animation: pulse 1.2s ease-in-out infinite; }
+.mk.big { width: 32px; height: 32px; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* A message on the stage: a mono label with a coral square, the title, a line. */
+.msg { width: 100%; max-width: 420px; }
+.label { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; font: 400 12px/1.3 var(--mono); text-transform: uppercase; }
+.label i { width: 6px; height: 6px; background: var(--coral); }
+.msg p:not(.label) { margin-top: 8px; color: var(--neutral-5); }
+/* The website's arrow CTA: black, with the arrow in a white cell. */
+.cta { margin-top: 28px; height: 48px; padding: 8px 8px 8px 24px; display: inline-flex; align-items: center; gap: 16px; border: 0; border-radius: 0; background: var(--black); color: var(--white); font: 500 16px/1 var(--sans); cursor: pointer; }
+.cta .cell { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--white); color: var(--black); }
+.cta:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---- step 1: the questions -------------------------------------------------------------- */
+#panel-form { padding: 40px 48px; }
+#sections { max-width: 640px; display: flex; flex-direction: column; gap: 40px; }
+#sections .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
 .field { margin-top: 20px; }
 .field.wide { grid-column: 1 / -1; }
-.field label { display: block; font: 500 11px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-subtle); margin-bottom: 6px; }
-.field label .opt { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.field input { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--border-default); border-radius: 4px; background: #fff; font: 400 13px/20px var(--font-sans); color: var(--fg-strong); outline: none; transition: border-color .15s, box-shadow .15s; }
-.field input::placeholder { color: var(--gray-5); }
-.field input:focus { border-color: var(--primary-4); box-shadow: 0 0 0 3px var(--primary-1); }
-.field .hint { display: block; font-size: 12px; line-height: 16px; color: var(--fg-muted); margin-top: 4px; }
-.field .err { display: none; font-size: 12px; line-height: 16px; color: var(--danger-4); margin-top: 4px; }
-.field.bad input { border-color: var(--danger-4); }
+.field label { display: block; margin-bottom: 6px; font: 400 12px/1.3 var(--mono); text-transform: uppercase; color: var(--neutral-6); }
+.field input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--neutral-2); border-radius: 0; background: var(--white); font: 400 16px/1.4 var(--sans); color: var(--black); outline: none; }
+.field input:focus { border-color: var(--black); box-shadow: inset 0 0 0 1px var(--black); }
+.field .hint { display: block; margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--neutral-5); }
+.field .err { display: none; margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--error); }
+.field.bad input { border-color: var(--coral); box-shadow: inset 0 0 0 1px var(--coral); }
 .field.bad .err { display: block; }
 
-.checklist { margin-top: 16px; display: flex; flex-direction: column; border-top: 1px solid var(--border-hairline); }
-.checklist .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border-hairline); }
-.checklist .circle { flex: none; width: 22px; height: 22px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font: 600 11px/1 var(--font-sans); background: #fff; color: var(--fg-subtle); border: 1px solid var(--border-default); }
-.checklist .circle .ic { stroke-width: 3; }
-.checklist .circle.done { background: var(--success-4); color: #fff; border-color: var(--success-4); }
-.checklist .name { flex: 1; min-width: 0; font: 500 13px/20px var(--font-sans); color: var(--fg-strong); }
-.checklist .state { font-size: 11px; line-height: 16px; color: var(--fg-muted); }
-.consent { display: flex; gap: 10px; margin-top: 20px; cursor: pointer; font-size: 12px; line-height: 18px; color: var(--fg-default); text-wrap: pretty; }
-.consent input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--primary-4); cursor: pointer; }
+/* ---- step 2: DocuSign, edge to edge, with its covers ------------------------------------- */
+#panel-sign { overflow: hidden; }
+#ds-host { position: absolute; inset: 0; }
+#ds-host iframe { display: block; border: 0; }
+.cover { position: absolute; inset: 0; z-index: 1; background: var(--white); }
+.load { width: 100%; max-width: 400px; }
+.load ol { margin-top: 24px; display: flex; flex-direction: column; gap: 14px; }
+.load li { display: flex; align-items: center; gap: 12px; }
+.load li:not(.done, .cur) { color: var(--neutral-5); }
+.note { margin-top: 24px; font: 400 14px/1.6 var(--sans); color: var(--neutral-5); }
+/* After signing: the signed copies, faded and inert, under a card that says what is next. */
+.signed-docs { position: absolute; inset: 0; overflow: hidden; opacity: .35; filter: grayscale(.3); pointer-events: none; }
+.signed-docs iframe { width: 100%; height: 100%; }
+.signed-cover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(255, 255, 255, .6); }
+.card { width: 100%; max-width: 380px; padding: 32px; background: var(--white); border: 1px solid var(--neutral-1); }
+.card h2 { margin-top: 20px; }
+.card p { margin-top: 8px; color: var(--neutral-5); }
 
-/* ---- done ("finish": `.done` is the state of a step and a signed spot) ------------------- */
-.finish { flex: 1; min-height: 0; overflow: auto; padding: 72px 40px; }
-.done-col { max-width: 840px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.done-check { width: 48px; height: 48px; border-radius: 9999px; background: var(--success-4); color: #fff; display: flex; align-items: center; justify-content: center; }
-.done-check .ic { stroke-width: 2.6; }
-.finish h1 { font: 700 26px/1.2 var(--font-sans); letter-spacing: -.018em; color: var(--fg-strong); margin-top: 20px; }
-.finish p { margin-top: 8px; max-width: 520px; font-size: 14px; line-height: 22px; color: var(--fg-muted); }
-.finish p b { font-weight: 600; color: var(--fg-strong); }
-.done-grid { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 36px; text-align: left; }
-.done-card { background: #fff; border: 1px solid var(--border-hairline); border-radius: 4px; box-shadow: var(--shadow-card); padding: 16px 20px; display: flex; align-items: center; gap: 12px; }
-.done-card .grow { flex: 1; min-width: 0; }
-.done-card .tile { width: 32px; height: 32px; border-radius: 4px; background: var(--primary-1); color: var(--primary-5); display: flex; align-items: center; justify-content: center; }
-.done-card .name { font: 600 13px/20px var(--font-sans); color: var(--fg-strong); }
-.done-card .meta { font-size: 11px; line-height: 16px; color: var(--fg-muted); }
-.done-card .linkb { font-size: 12px; line-height: 16px; gap: 5px; }
+/* ---- step 3: review --------------------------------------------------------------------- */
+.review { padding: 40px 48px; display: flex; flex-direction: column; gap: 40px; }
+.sum { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); border-top: 1px solid var(--neutral-1); }
+.sum dt, .sum dd { padding: 12px 0; border-bottom: 1px solid var(--neutral-1); }
+.sum dt { font-size: 14px; color: var(--neutral-5); }
+.sum dd { font-weight: 500; overflow-wrap: anywhere; }
 
+/* ---- done ------------------------------------------------------------------------------- */
+/* margin: auto centres it without cutting off its top when it is taller than the stage. */
+.all-set { margin: auto; width: 100%; max-width: 560px; }
+.all-set h2 { margin-top: 24px; font: 500 40px/1.1 var(--sans); letter-spacing: -0.03em; }
+.all-set > p { margin-top: 12px; color: var(--neutral-5); text-wrap: pretty; }
+.keep { margin-top: 32px; padding: 16px 20px; background: var(--blue-50); font: 400 14px/1.6 var(--sans); }
+.keep b { font-weight: 600; }
+/* The signed copies to download: compact tiles, three to a row, long names cut short. */
+.stage .docs.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 0; }
+.stage .docs.grid .doc { align-items: center; gap: 10px; padding: 8px 6px 8px 14px; background: var(--mist); border-bottom: 0; }
+.docs.grid .doc .idx { width: auto; padding-top: 0; font-size: 12px; }
+.docs.grid .doc .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stage .docs.grid .ib:hover { background: var(--white); }
 
-/* ---- narrow screens: the panel under the canvas, the footer at the bottom ------------------ */
+/* ---- phone width: the rail stacks above the stage ---------------------------------------- */
 @media (max-width: 900px) {
-  .topbar { padding: 0 16px; grid-template-columns: auto 1fr auto; column-gap: 12px; }
-  .progress { justify-self: center; }
-  .segs { width: 120px; }
-  .who-name { display: none; }
-  .stage { overflow: auto; }
-  .stage-form { flex: none; display: block; }
-  .canvas { overflow: visible; padding: 16px; }
-  #ds-host:not(:empty) { height: calc(100dvh - 88px); }
-  .side { width: auto; border-left: 0; border-top: 1px solid var(--border-hairline); }
-  .side-body { overflow: visible; padding: 20px 16px; }
-  .side-foot { position: sticky; bottom: 0; background: #fff; padding: 12px 16px; }
-  #panel-form .grid { grid-template-columns: 1fr; }
-  .finish { padding: 40px 16px; }
-  .done-grid { grid-template-columns: 1fr; }
+  .app { flex-direction: column; }
+  .rail { width: auto; padding: 0 16px 24px; }
+  .eyebrow { margin-top: 16px; }
+  .steps { margin-top: 24px; }
+  .main .top { height: auto; min-height: 56px; padding: 12px 16px; flex-wrap: wrap; }
+  .main .top:not(:has(> :not([hidden]))) { display: none; }
+  .stagewrap { padding: 8px 16px 24px; }
+  /* Only DocuSign needs a fixed height here; the other steps grow with their content. */
+  .stage { height: auto; min-height: 480px; }
+  .stage.signing { height: calc(100dvh - 32px); }
+  .panel:not(#panel-sign) { position: static; overflow: visible; }
+  .center { min-height: 480px; padding: 32px 20px; }
+  #panel-form, .review { padding: 24px 20px; }
+  #sections .grid { grid-template-columns: 1fr; }
+  .all-set h2 { font-size: 32px; }
+  .stage .docs.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .stage .docs.grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cur > .mk { animation: none; }
 }

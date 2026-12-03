@@ -22,97 +22,117 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<!-- Icons drawn once here and cloned by the script where it needs them (Lucide, 24 viewBox). -->
+<!-- Glyphs drawn once here and cloned by the script where it needs them (16 viewBox, filled). -->
 <svg hidden aria-hidden="true">
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
-  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
-  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
-  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M6 13.2 1.4 8.6l1.6-1.6L6 10l7-7 1.6 1.6z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M10.4 2 12 3.6 7.6 8l4.4 4.4-1.6 1.6-6-6z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 16 16"><path d="M7 1h2v7.6l2.8-2.8 1.4 1.4L8 12.4 2.8 7.2l1.4-1.4L7 8.6zM1 13h14v2H1z"/></symbol>
 </svg>
 
-<div class="app">
-  <!-- Top bar. The middle shows the step progress. -->
-  <header class="topbar" id="topbar">
-    <img class="logo" src="assets/anduin-logo.png" alt="Anduin" width="86" height="22">
-    <div class="progress" id="progress" hidden>
-      <span class="step-text" id="step-text"></span>
-      <ol class="segs" id="steps" aria-label="Steps"></ol>
+<!-- The whole page is the form: the rail holds the consent and the buttons, the stage the questions. -->
+<form id="form" class="app" novalidate>
+  <aside class="rail">
+    <header class="top"><img class="logo" src="assets/anduin-logo-white.png" alt="Anduin" width="86" height="22"></header>
+    <p class="eyebrow"><svg class="motif" viewBox="0 0 30 30" width="16" height="16" aria-hidden="true"><rect width="14" height="14"/><rect x="16" width="14" height="14"/><rect y="16" width="14" height="14"/><rect x="16" y="16" width="14" height="14"/></svg><span>Pre-boarding</span></p>
+
+    <div id="rail-body" class="rail-body" hidden>
+      <!-- Filled by the script: one item per step; the current one holds that step's detail below. -->
+      <ol class="steps" id="steps" aria-label="Your progress"></ol>
+
+      <div id="detail-form" class="detail" hidden>
+        <p class="lead">Answer the questions, then continue. What you type is saved as you go.</p>
+      </div>
+      <div id="detail-sign" class="detail" hidden>
+        <p class="lead" id="sign-lead"></p>
+        <!-- Each document, with "What's this document?" when HR wrote a note. -->
+        <ol class="docs" id="sign-docs"></ol>
+        <p class="tip" id="sign-tip"></p>
+      </div>
+      <div id="detail-finish" class="detail" hidden>
+        <p class="lead">Check your details, then confirm and submit</p>
+        <label class="consent"><input type="checkbox" id="consent"><span id="consent-text"></span></label>
+      </div>
+
+      <p id="status" class="status" role="alert"></p>
+      <div class="actions" id="actions">
+        <button type="button" id="back" class="btn btn-text" hidden><svg class="g" width="16" height="16"><use href="#i-left"/></svg>Back</button>
+        <button type="button" id="next" class="btn btn-solid" hidden>Continue</button>
+        <button type="submit" id="submit" class="btn btn-solid" hidden>Submit</button>
+      </div>
     </div>
-    <div class="who" id="who" hidden><span class="who-name" id="who-name"></span><span class="avatar" id="who-avatar" aria-hidden="true"></span></div>
-  </header>
+  </aside>
 
-  <div id="banner" class="banner" hidden>Preview — this is the page the candidate sees when they open the link.</div>
+  <div class="main">
+    <header class="top">
+      <div id="banner" class="banner" hidden>Preview: this is the page the candidate sees when they open the link.</div>
+      <div class="user" id="who" hidden><span id="who-name"></span><span class="avatar" id="who-avatar" aria-hidden="true"></span></div>
+    </header>
 
-  <section id="loading" class="center"><p class="muted">Opening your link…</p></section>
+    <div class="stagewrap">
+      <section class="stage" id="stage">
+        <div class="panel center" id="loading"><p class="muted">Opening your link…</p></div>
 
-  <section id="message" class="center" hidden>
-    <div class="card note">
-      <h1 id="message-title"></h1>
-      <p id="message-text"></p>
-    </div>
-  </section>
+        <div class="panel center" id="message" hidden>
+          <div class="msg">
+            <p class="label"><i aria-hidden="true"></i>Pre-boarding</p>
+            <h2 id="message-title"></h2>
+            <p id="message-text"></p>
+          </div>
+        </div>
 
-  <!-- The steps: the work on the canvas to the left, the action panel to the right. -->
-  <div id="form-wrap" class="stage" hidden>
-    <form id="form" class="stage-form" novalidate>
-      <div class="canvas" id="canvas">
         <div class="panel" id="panel-form" hidden>
           <div id="sections"></div>
         </div>
-        <!-- DocuSign's signing view is mounted into ds-host. -->
-        <div class="panel" id="panel-sign" hidden>
-          <p class="ds-note" id="ds-note"></p>
+
+        <div class="panel" id="panel-sign" aria-label="DocuSign" hidden>
+          <!-- DocuSign's signing view is mounted into ds-host; the two covers sit over it while it loads or after it closed. -->
           <div id="ds-host"></div>
-        </div>
-        <div class="panel" id="panel-finish" hidden>
-          <section><h2>Review your details</h2><dl class="summary" id="summary"></dl></section>
-        </div>
-      </div>
-      <aside class="side">
-        <div class="side-body">
-          <div class="eyebrow" id="side-step"></div>
-          <div class="side-title" id="side-title"></div>
-
-          <div id="side-sign" hidden>
-            <div class="pill-row"><span class="pill" id="pill"><span class="dot"></span><span id="pill-text">Not signed yet</span></span></div>
-            <p class="help">Your documents open in DocuSign, right here on the page. Read each one and sign where it asks.</p>
-            <!-- Filled by the script: each document, with "What's this document?" when HR wrote a note. -->
-            <div class="links" id="sign-docs"></div>
-            <div class="sign-row"><button type="button" id="sign-start" class="btn1">Sign documents</button></div>
+          <div class="cover center" id="ds-load" role="status" hidden>
+            <div class="load">
+              <h2 id="ds-load-title">Getting your documents ready</h2>
+              <ol id="ds-stages">
+                <li><span class="mk" aria-hidden="true"></span><span>Preparing your documents</span></li>
+                <li><span class="mk" aria-hidden="true"></span><span>Loading DocuSign</span></li>
+                <li><span class="mk" aria-hidden="true"></span><span>Opening your documents in DocuSign</span></li>
+              </ol>
+              <p class="note">This usually takes a few seconds.</p>
+            </div>
           </div>
-
-          <div id="side-form" hidden>
-            <p class="help" id="form-help">Answer the questions, then continue. What you type is saved as you go.</p>
+          <div class="cover center" id="ds-msg" hidden>
+            <div class="msg" role="alert">
+              <p class="label"><i aria-hidden="true"></i><span id="ds-msg-label"></span></p>
+              <h2 id="ds-msg-title"></h2>
+              <p id="ds-msg-text"></p>
+              <button type="button" id="sign-start" class="cta">Sign documents<span class="cell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7"/><path d="M7 7H17V17"/></svg></span></button>
+            </div>
           </div>
+        </div>
 
-          <div id="side-finish" hidden>
-            <div class="checklist" id="checklist"></div>
-            <label class="consent" id="consent-row"><input type="checkbox" id="consent"><span id="consent-text"></span></label>
+        <div class="panel review" id="panel-finish" hidden>
+          <div id="finish-details">
+            <h2>Your details</h2>
+            <dl class="sum" id="summary"></dl>
           </div>
-
-          <p id="status" class="status" role="alert"></p>
+          <div id="finish-docs">
+            <h2>Signed documents</h2>
+            <ol class="docs" id="finish-doc-list"></ol>
+          </div>
         </div>
-        <div class="side-foot">
-          <button type="button" id="back" class="btn2" hidden><svg class="ic" width="15" height="15"><use href="#i-left"/></svg>Back</button>
-          <button type="button" id="next" class="btn1" hidden>Continue</button>
-          <button type="submit" id="submit" class="btn1" hidden>Submit</button>
-        </div>
-      </aside>
-    </form>
 
-    <section id="done" class="finish" hidden>
-      <div class="done-col">
-        <div class="done-check"><svg class="ic" width="24" height="24"><use href="#i-check"/></svg></div>
-        <h1 id="done-title"></h1>
-        <p id="done-text"></p>
-        <div class="done-grid" id="done-grid"></div>
-        <p id="done-status" class="status" role="alert"></p>
-      </div>
-    </section>
+        <section class="panel center" id="done" hidden>
+          <div class="all-set">
+            <span class="mk big"><svg class="g" width="16" height="16"><use href="#i-check"/></svg></span>
+            <h2>You're all set!</h2>
+            <p id="done-text"></p>
+            <div class="keep" id="done-note" role="note"><b>Want a copy now?</b> These copies are pending HR approval and won't be sent by e-mail. Download them below if you'd like to keep them, as they will no longer be available once this link expires.</div>
+            <ol class="docs grid" id="done-grid"></ol>
+            <p id="done-status" class="status" role="alert"></p>
+          </div>
+        </section>
+      </section>
+    </div>
   </div>
-</div>
+</form>
 
 <script type="module" src="app.js"></script>
 </body>

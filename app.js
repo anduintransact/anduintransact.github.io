@@ -6,9 +6,9 @@
  * the person reviews their answers, ticks the confirmation and submits. The link opens straight onto the form; the token is the key.
  * The last screen offers the signed copies to download.
  *
- * The layout is the design handoff "onboarding portal (2a)": a top bar with the step
- * progress, the work on a grey canvas to the left, and an action panel to the right that
- * names the step, shows whether it is done, and carries Back / Continue.
+ * The layout is the redesign handoff "Signing screens (Anduin 2026 brand)": a navy rail on the
+ * left with the steps (each done, current or upcoming; the current one holds that step's detail,
+ * with Back / Continue at the rail's foot), and the step's work on a white stage to the right.
  *
  * Plain browser JavaScript, one module, no build step: the file is served as written. The
  * documents are signed in DocuSign's Focused View, mounted on the page by DocuSign's own
@@ -21,6 +21,8 @@
 
 const API = document.querySelector('meta[name="api-base"]').content.replace(/\/$/, '')
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
+/** Where a new hire writes with a question (the same mailbox the e-mail names). */
+const HR_MAILBOX = 'hr@anduintransact.com'
 
 const $ = (id) => document.getElementById(id)
 const el = (tag, attrs, children) => {
@@ -36,7 +38,7 @@ const el = (tag, attrs, children) => {
 /** One of the icons drawn once in index.html, at the given size. */
 const icon = (name, size) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('class', 'ic')
+  svg.setAttribute('class', 'g')
   svg.setAttribute('width', String(size))
   svg.setAttribute('height', String(size))
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
@@ -69,9 +71,12 @@ async function call(method, path, body) {
 
 // ---- the screens ----------------------------------------------------------------------------
 
-/** Shows one screen. */
+/** Shows one screen: the opening line, a message, or the steps (the rail's body and a step's panel). */
 function show(id) {
-  for (const s of ['loading', 'message', 'form-wrap']) $(s).hidden = s !== id
+  $('loading').hidden = id !== 'loading'
+  $('message').hidden = id !== 'message'
+  $('rail-body').hidden = id !== 'form'
+  if (id !== 'form') for (const p of [...Object.values(PANELS), 'done']) $(p).hidden = true
 }
 
 function message(title, text) {
@@ -99,26 +104,17 @@ async function load() {
 // ---- the steps: the questions, the documents (in DocuSign), the review ------------------------
 
 let inputs = []
-let docs = []          // [{ n, label, note, company_signs }]
+let docs = []          // [{ n, label, note }]
 let specs = {}         // key → the question as the server described it, pattern included
 let signingAutoOpened = false // the sign step opened DocuSign by itself once already
 let steps = []         // [{ kind: 'form' }, { kind: 'sign' }?, { kind: 'finish' }]
 let current = 0
 let signed = false     // the documents are signed: the API asked DocuSign and it said completed
 let displayName = ''
-let startDate = null
 let submitted = false
 
-/** "1 October 2026" from an ISO date; the date as given when it does not parse. */
-function longDate(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!m) return iso
-  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
-/** "October 25, 2026": the day something was signed or sent, in the person's own time zone. */
-function dayOf(date) {
-  return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-}
+/** "2 documents", "1 document". */
+const docCount = () => `${docs.length} document${docs.length === 1 ? '' : 's'}`
 
 function fieldBlock(f, draft) {
   const label = el('label', { for: f.key, text: f.label })
@@ -137,11 +133,7 @@ function fieldBlock(f, draft) {
 }
 
 function renderForm(state) {
-  displayName = state.display_name || ''
-  startDate = state.start_date || null
-  $('who-name').textContent = displayName
-  $('who-avatar').textContent = (displayName.trim()[0] || '?').toUpperCase()
-  $('who').hidden = false
+  showWho(state.display_name)
 
   const sections = $('sections')
   sections.textContent = ''
@@ -159,45 +151,68 @@ function renderForm(state) {
   $('consent-text').textContent = state.consent_text
   $('consent').checked = false
 
-  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, note: d.note || null, company_signs: !!d.company_signs }))
+  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, note: d.note || null }))
   signed = state.signed === true
+  // DocuSign's script starts loading now, while the questions are answered, not after the
+  // signing session is asked for. A failure is retried when the signing step opens.
+  if (docs.length && !signed && !PREVIEW && state.docusign_js) loadDocuSignScript(state.docusign_js).catch(() => {})
   renderSignDocs()
   steps = [...(inputs.length ? [{ kind: 'form' }] : []), ...(docs.length ? [{ kind: 'sign' }] : []), { kind: 'finish' }]
 
-  const list = $('steps')
-  list.textContent = ''
-  steps.forEach(() => list.appendChild(el('li')))
-  $('progress').hidden = false
-
   $('banner').hidden = !PREVIEW
-  show('form-wrap')
+  show('form')
   go(0)
 }
 
+/** The person's name and initial at the right of the top bar. */
+function showWho(name) {
+  displayName = name || ''
+  $('who-name').textContent = displayName
+  $('who-avatar').textContent = (displayName.trim()[0] || '?').toUpperCase()
+  $('who').hidden = !displayName
+}
+
 /**
- * Each document by name in the signing step's panel: a ? beside the name opens HR's note when
- * there is one, and a download button fetches the PDF to read offline.
+ * One document as a row: its number, its name, a status line (signed or not) when `chip` is set,
+ * HR's note behind a ? when `note` is set, and a download button except in HR's preview, which has
+ * no link to fetch with. Returns the row and, when there is a note, the note's row to put under it.
  */
+function docCard(d, { chip = false, note = false, status = $('status') } = {}) {
+  const info = el('div', { class: 'txt' }, [el('div', { class: 'name', text: d.label })])
+  if (chip) info.appendChild(el('div', { class: 'mono state' }))
+  const actions = el('div', { class: 'acts' })
+  const idx = String(docs.indexOf(d) + 1).padStart(2, '0')
+  const card = el('li', { class: 'doc' }, [el('span', { class: 'idx', text: idx }), info, actions])
+  let about = null
+  if (note && d.note) {
+    about = el('li', { class: 'about', hidden: true }, [el('p', { class: 'mono', text: 'Note from HR' }),
+      ...d.note.split(/\n\s*\n/).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => el('p', { text: t }))])
+    const toggle = el('button', { type: 'button', class: 'ib', 'aria-expanded': 'false', 'aria-label': "What's this document?", title: "What's this document?", text: '?' })
+    toggle.addEventListener('click', () => {
+      about.hidden = !about.hidden
+      card.classList.toggle('open', !about.hidden)
+      toggle.setAttribute('aria-expanded', String(!about.hidden))
+    })
+    actions.appendChild(toggle)
+  }
+  if (!PREVIEW) {
+    const download = el('button', { type: 'button', class: 'ib', 'aria-label': `Download ${d.label} (PDF)`, title: 'Download PDF' }, [icon('download', 16)])
+    download.addEventListener('click', () => downloadDocument(d, download, status))
+    actions.appendChild(download)
+  }
+  return about ? [card, about] : [card]
+}
+
+/** Every document's status line on the page: signed or not, as DocuSign last told the API. */
+function updateChips(signedText = 'Signed') {
+  for (const line of document.querySelectorAll('.doc .state')) line.textContent = signed ? signedText : 'Not signed yet'
+}
+
+/** The documents in the signing step's detail, each with its chip, HR's note and a download. */
 function renderSignDocs() {
   const host = $('sign-docs')
   host.textContent = ''
-  for (const d of docs) {
-    const row = el('div', { class: 'doc-name' }, [icon('file', 15), el('span', { text: d.label })])
-    host.appendChild(row)
-    if (d.note) {
-      const about = el('div', { class: 'about', hidden: true }, d.note.split(/\n\s*\n/).map((t) => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => el('p', { text: t })))
-      const toggle = el('button', { type: 'button', class: 'icon-btn', 'aria-expanded': 'false', 'aria-label': "What's this document?", title: "What's this document?" }, [icon('help', 15)])
-      toggle.addEventListener('click', () => { about.hidden = !about.hidden; toggle.setAttribute('aria-expanded', String(!about.hidden)) })
-      row.appendChild(toggle)
-      host.appendChild(about)
-    }
-    // HR's preview has no link to fetch with.
-    if (!PREVIEW) {
-      const download = el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Download ${d.label} (PDF)`, title: 'Download PDF' }, [icon('download', 15)])
-      download.addEventListener('click', () => downloadDocument(d, download))
-      row.appendChild(download)
-    }
-  }
+  for (const d of docs) host.append(...docCard(d, { chip: true, note: true }))
 }
 
 /** The document as DocuSign holds it now, saved through a blob so the token header goes along. */
@@ -221,43 +236,40 @@ async function downloadDocument(d, button, status = $('status')) {
 }
 
 const PANELS = { form: 'panel-form', sign: 'panel-sign', finish: 'panel-finish' }
-const SIDES = { form: 'side-form', sign: 'side-sign', finish: 'side-finish' }
+const DETAILS = { form: 'detail-form', sign: 'detail-sign', finish: 'detail-finish' }
 
-/** Shows step `i`: one panel on the canvas, the side panel and the buttons following it. */
+/** Shows step `i`: its panel on the stage, its detail in the stepper and the buttons following it. */
 function go(i) {
   current = Math.max(0, Math.min(steps.length - 1, i))
   const kind = steps[current].kind
-  for (const k of Object.keys(PANELS)) { $(PANELS[k]).hidden = k !== kind; $(SIDES[k]).hidden = k !== kind }
+  for (const k of Object.keys(PANELS)) { $(PANELS[k]).hidden = k !== kind; $(DETAILS[k]).hidden = k !== kind }
+  $('stage').classList.toggle('signing', kind === 'sign')
   $('status').textContent = ''
   $('back').hidden = current === 0
   $('next').hidden = current === steps.length - 1
   $('submit').hidden = current !== steps.length - 1
   if (kind === 'finish') renderSummary()
   updateSide()
-  updateProgress()
-  $('canvas').scrollTop = 0
+  $(PANELS[kind]).scrollTop = 0
   window.scrollTo({ top: 0 })
 }
 
-/** The side panel for the current step: its name, whether it is done, what is left. */
+/** The current step's detail and buttons: what is left, whether it is done. */
 function updateSide() {
   const step = steps[current]
   if (!step) return
-  $('side-step').textContent = `Step ${current + 1} of ${steps.length}`
   $('next').disabled = false
-  if (step.kind === 'form') {
-    $('side-title').textContent = 'Your details'
-    return
-  }
   if (step.kind === 'sign') {
-    $('side-title').textContent = docs.length === 1 ? 'Sign your document' : 'Sign your documents'
-    $('pill').classList.toggle('signed', signed)
-    $('pill-text').textContent = signed ? 'Signed' : 'Not signed yet'
-    $('sign-start').hidden = signed
-    $('sign-start').disabled = PREVIEW
+    $('sign-lead').textContent = signed
+      ? `${docs.length === 1 ? 'Your document is' : docCount()} signed in DocuSign`
+      : `${docs.length === 1 ? 'Your document opens' : `${docCount()} open`} in DocuSign`
+    updateChips()
+    $('sign-tip').hidden = signed
+    $('sign-tip').textContent = ''
+    $('sign-tip').append(`When you have signed ${docs.length === 1 ? 'it' : docs.length === 2 ? 'both' : 'them all'}, click `, el('b', { text: 'Finish signing' }), ' at the bottom of DocuSign, then Continue.')
     if (signed && !PREVIEW) showSignedDocs()
-    else if (!$('ds-host').firstChild) {
-      $('ds-note').textContent = PREVIEW ? 'DocuSign opens here when the candidate clicks Sign documents.' : 'Click Sign documents to open them here.'
+    else if (!$('ds-host').firstChild && $('ds-load').hidden) {
+      dsMessage(PREVIEW ? ['DocuSign opens here', 'The candidate signs here when they click Sign documents.'] : ['Your documents open here', 'Click Sign documents to open them in DocuSign.'])
     }
     // HR's preview walks every step without signing; the candidate must sign first.
     $('next').disabled = !signed && !PREVIEW
@@ -267,40 +279,52 @@ function updateSide() {
       signingAutoOpened = true
       startSigning()
     }
-    return
   }
-  $('side-title').textContent = 'Review and submit'
-  const list = $('checklist')
-  list.textContent = ''
-  const row = (k, name, done) => {
-    const circle = el('span', { class: 'circle' + (done ? ' done' : '') })
-    if (done) circle.appendChild(icon('check', 12)); else circle.textContent = String(k)
-    list.appendChild(el('div', { class: 'row' }, [circle, el('span', { class: 'name', text: name }), el('span', { class: 'state', text: done ? 'Done' : 'Not done yet' })]))
-  }
-  if (inputs.length) row(1, 'Your details', inputs.every((i) => !i.required || i.value.trim() !== ''))
-  if (docs.length) row(inputs.length ? 2 : 1, docs.length === 1 ? `${docs[0].label}, signed in DocuSign` : `${docs.length} documents signed in DocuSign`, signed)
-  updateSubmit()
+  if (step.kind === 'finish') updateSubmit()
+  renderSteps()
 }
 
-/** The answers to review, read-only, in the order they were asked. */
+/**
+ * The steps on the rail, each with a square: done (a white square with a check, and a mono line on
+ * what was done), current (coral, or the check once its work is done, with the step's detail under
+ * the title) or upcoming (an empty square).
+ */
+function renderSteps() {
+  const list = $('steps')
+  // The step details go back beside the list before it is redrawn: cleared with it, they would
+  // leave the document and getElementById would no longer find what is inside them.
+  for (const id of Object.values(DETAILS)) $('status').before($(id))
+  list.textContent = ''
+  steps.forEach((s, k) => {
+    const done = s.kind === 'sign' ? signed : s.kind === 'form' ? current > k || submitted : submitted
+    const isCurrent = k === current && !submitted
+    const title = s.kind === 'form' ? 'Your details' : s.kind === 'sign' ? (docs.length === 1 ? 'Sign your document' : 'Sign your documents') : 'Review and submit'
+    const mark = el('span', { class: 'num', 'aria-hidden': 'true' })
+    if (done) mark.appendChild(icon('check', 10))
+    let body
+    if (isCurrent) body = el('div', {}, [el('h1', { class: 'title', text: title }), $(DETAILS[s.kind])])
+    else {
+      body = el('div', { class: 'row' }, [el('span', { class: 'title', text: title })])
+      if (done) body.appendChild(el('span', { class: 'mono', text: s.kind === 'form' ? 'Done' : s.kind === 'sign' ? `${docs.length} signed` : 'Submitted' }))
+    }
+    list.appendChild(el('li', { class: 'step' + (done ? ' done' : '') + (isCurrent ? ' current' : ''), 'aria-current': isCurrent ? 'step' : null }, [mark, body]))
+  })
+}
+
+/** The review: the answers, read-only in the order they were asked, and the documents signed. */
 function renderSummary() {
   const host = $('summary')
   host.textContent = ''
-  if (!inputs.length) host.append(el('dd', { text: 'This link asks no questions. Tick the confirmation and submit.' }))
+  $('finish-details').hidden = !inputs.length
   for (const i of inputs) {
     const label = $('sections').querySelector(`label[for="${i.id}"]`)
     host.append(el('dt', { text: label ? label.firstChild.textContent : i.id }), el('dd', { text: i.value.trim() || '—' }))
   }
-}
-
-/** The top bar's "Step N of M" and its segments: done, current, upcoming. */
-function updateProgress() {
-  $('step-text').textContent = `Step ${current + 1} of ${steps.length}`
-  Array.from($('steps').children).forEach((li, k) => {
-    const s = steps[k]
-    const done = s.kind === 'sign' ? signed : s.kind === 'form' ? current > k || submitted : submitted
-    li.className = done ? 'done' : k === current ? 'current' : ''
-  })
+  $('finish-docs').hidden = !docs.length
+  const list = $('finish-doc-list')
+  list.textContent = ''
+  for (const d of docs) list.append(...docCard(d, { chip: true }))
+  updateChips('Signed in DocuSign')
 }
 
 /** "Submit" waits for every required answer and the consent. */
@@ -397,6 +421,37 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 let docusignScript = null
 
+/**
+ * The cover over DocuSign's frame while it loads: the three stages, done up to `stage` (0 to 2),
+ * that one turning. `title` replaces the stages with one line (checking the signature).
+ */
+function dsLoading(stage, title) {
+  $('ds-msg').hidden = true
+  $('ds-load').hidden = false
+  $('ds-load-title').textContent = title || 'Getting your documents ready'
+  $('ds-stages').hidden = !!title
+  Array.from($('ds-stages').children).forEach((li, k) => {
+    li.className = k < stage ? 'done' : k === stage ? 'cur' : ''
+    const m = li.querySelector('.mk')
+    m.textContent = ''
+    if (k < stage) m.appendChild(icon('check', 10))
+  })
+}
+/** The cover with a label, a title, a line and the Sign documents button: DocuSign closed or failed. */
+function dsMessage([title, text], label = 'DocuSign') {
+  $('ds-load').hidden = true
+  $('ds-msg').hidden = false
+  $('ds-msg-label').textContent = label
+  $('ds-msg-title').textContent = title
+  $('ds-msg-text').textContent = text
+  $('sign-start').disabled = PREVIEW
+}
+/** No cover: DocuSign's own view shows. */
+function dsClear() {
+  $('ds-load').hidden = true
+  $('ds-msg').hidden = true
+}
+
 /** DocuSign's script, loaded once, from the URL the API named (and the CSP allows). */
 function loadDocuSignScript(src) {
   if (!docusignScript) {
@@ -411,35 +466,34 @@ function loadDocuSignScript(src) {
 }
 
 const SESSION_END = {
-  cancel: 'You left DocuSign before finishing. Click Sign documents to pick up where you stopped.',
-  decline: 'You declined to sign in DocuSign. Please contact HR if something in the documents is wrong.',
-  session_timeout: 'DocuSign timed out. Click Sign documents to open it again.',
-  ttl_expired: 'The DocuSign session expired. Click Sign documents to open it again.',
+  cancel: ['You left DocuSign before finishing', 'Click Sign documents to pick up where you stopped.'],
+  decline: ['You declined to sign', 'Please contact HR if something in the documents is wrong.'],
+  session_timeout: ['DocuSign timed out', 'Click Sign documents to open it again.'],
+  ttl_expired: ['The DocuSign session expired', 'Click Sign documents to open it again.'],
 }
 
 async function startSigning() {
   if (PREVIEW || signed) return
-  const status = $('status')
-  const button = $('sign-start')
-  status.textContent = ''
-  button.disabled = true
-  $('ds-note').textContent = 'Opening DocuSign…'
+  $('status').textContent = ''
+  $('sign-start').disabled = true
+  dsLoading(0)
   try {
     const res = await call('POST', '/signing-session')
     if (res.status === 404) { linkGone(); return }
     if (res.status === 409) { await checkSigned(); return }
     if (!res.ok || !res.data || !res.data.url) throw new Error((res.data && res.data.error) || 'session')
+    dsLoading(1)
     await loadDocuSignScript(res.data.js_url)
     const docusign = await window.DocuSign.loadDocuSign(res.data.integration_key)
     const signing = docusign.signing({
       url: res.data.url,
       displayFormat: 'focused',
       style: {
-        branding: { primaryButton: { backgroundColor: '#2e6bd6', color: '#fff' } },
+        branding: { primaryButton: { backgroundColor: '#152A50', color: '#fff' } },
         signingNavigationButton: { finishText: 'Finish signing', position: 'bottom-center' },
       },
     })
-    signing.on('ready', () => { $('ds-note').textContent = '' })
+    signing.on('ready', () => { dsClear() })
     signing.on('sessionEnd', (event) => {
       // The event's field name is not settled in DocuSign's docs: both spellings are read, and
       // the raw event is logged so a change shows in the console. Only /signing-check decides.
@@ -447,16 +501,13 @@ async function startSigning() {
       const type = event && (event.sessionEndType || event.type)
       $('ds-host').textContent = ''
       if (type === 'signing_complete') { checkSigned(); return }
-      $('ds-note').textContent = ''
-      status.textContent = SESSION_END[type] || 'DocuSign closed before the documents were signed. Click Sign documents to try again.'
-      button.disabled = false
+      dsMessage(SESSION_END[type] || ['DocuSign closed before the documents were signed', 'Click Sign documents to try again.'], 'DocuSign closed')
     })
     $('ds-host').textContent = ''
+    dsLoading(2)
     signing.mount('#ds-host')
   } catch {
-    $('ds-note').textContent = ''
-    status.textContent = 'Could not open DocuSign. Please try again in a moment, or contact HR if it keeps failing.'
-    button.disabled = false
+    dsMessage(['Could not open DocuSign', 'Please try again in a moment, or contact HR if it keeps failing.'])
   }
 }
 $('sign-start').addEventListener('click', startSigning)
@@ -465,17 +516,17 @@ let signedShown = false
 
 /**
  * Once signed, DocuSign's own view is gone: the signed documents take its place, dimmed, under a
- * line that says what to do next. Each is fetched like a download and framed as a blob (the
- * page's CSP allows blob: frames for this). A document that will not load leaves the line alone.
+ * card that says what to do next. Each is fetched like a download and framed as a blob (the
+ * page's CSP allows blob: frames for this). A document that will not load leaves the card alone.
  */
 async function showSignedDocs() {
   if (signedShown) return
   signedShown = true
-  $('ds-note').textContent = ''
+  dsClear()
   const stack = el('div', { class: 'signed-docs', 'aria-hidden': 'true' })
-  const cover = el('div', { class: 'signed-cover' }, [el('div', { class: 'signed-msg' }, [
-    el('span', { class: 'circle done' }, [icon('check', 16)]),
-    el('p', { class: 'title', text: docs.length === 1 ? 'Your document is signed' : 'Your documents are signed' }),
+  const cover = el('div', { class: 'signed-cover' }, [el('div', { class: 'card', role: 'status' }, [
+    el('span', { class: 'mk big' }, [icon('check', 16)]),
+    el('h2', { text: docs.length === 1 ? 'Your document is signed' : 'Your documents are signed' }),
     el('p', { text: 'Click Continue to review your details and submit.' }),
   ])])
   const host = $('ds-host')
@@ -487,30 +538,24 @@ async function showSignedDocs() {
       if (!res.ok) continue
       const url = URL.createObjectURL(await res.blob())
       stack.appendChild(el('iframe', { src: `${url}#toolbar=0&navpanes=0`, title: d.label, tabindex: '-1' }))
-    } catch { /* the line on top still says what to do */ }
+    } catch { /* the card on top still says what to do */ }
   }
 }
 
 /** Asks the API whether DocuSign has the envelope completed; the browser's word is not enough. */
 async function checkSigned() {
-  const status = $('status')
-  $('ds-note').textContent = 'Checking with DocuSign…'
+  dsLoading(0, 'Checking with DocuSign…')
+  let failed = null
   try {
     const res = await call('POST', '/signing-check')
     if (res.status === 404) { linkGone(); return }
-    if (res.ok && res.data && res.data.signed) {
-      signed = true
-      status.textContent = ''
-    } else {
-      status.textContent = 'DocuSign has not confirmed the signature yet. Wait a moment, then click Sign documents again.'
-    }
+    if (res.ok && res.data && res.data.signed) signed = true
+    else failed = ['DocuSign has not confirmed the signature yet', 'Wait a moment, then click Sign documents again.']
   } catch {
-    status.textContent = 'Could not reach the service, please try again.'
+    failed = ['Could not reach the service', 'Please try again.']
   }
-  $('ds-note').textContent = ''
-  $('sign-start').disabled = false
+  if (failed) dsMessage(failed)
   updateSide()
-  updateProgress()
 }
 
 // ---- submit ---------------------------------------------------------------------------------
@@ -528,41 +573,39 @@ function showErrors(errors) {
 }
 
 /**
- * The last screen: a check, what happens next, and each signed document to download. Also
- * what a submitted link opens on later, so the person can fetch their copies again.
+ * The last screen: every step done in the stepper, and on the stage a check, what happens next
+ * and each signed document to download. Also what a submitted link opens on later, so the
+ * person can fetch their copies again.
  */
 function renderDone() {
   submitted = true
-  $('form').hidden = true
-  $('progress').hidden = true
-  $('done-title').textContent = displayName ? `You're all set, ${displayName}` : "You're all set"
+  if (docs.length) signed = true // a link is only submitted once DocuSign confirmed the signature
+  for (const k of Object.keys(PANELS)) { $(PANELS[k]).hidden = true; $(DETAILS[k]).hidden = true }
+  $('stage').classList.remove('signing')
+  $('actions').hidden = true
+  $('status').textContent = ''
+  renderSteps()
+
   const text = $('done-text')
   text.textContent = docs.length
-    ? 'Thank you — your form is with HR. They will review your signed documents' +
-      (docs.some((d) => d.company_signs) ? ', have Anduin sign them in DocuSign,' : '') + ' and e-mail you the final copies.'
-    : 'Thank you — your form is with HR.'
-  if (startDate) text.append(' See you on ', el('b', { text: longDate(startDate) }), '.')
-  if (docs.length) text.append(' In the meantime, you can download what you signed below.')
+    ? 'Thank you — your documents have been submitted to our HR team. They will review them and e-mail you the final copies soon. '
+    : 'Thank you — your details have been submitted to our HR team. '
+  text.append('If you have any questions, contact us at ', el('a', { href: `mailto:${HR_MAILBOX}`, text: HR_MAILBOX }), '.')
+  // HR's preview has nothing to download.
+  $('done-note').hidden = !docs.length || PREVIEW
   const grid = $('done-grid')
   grid.textContent = ''
-  for (const d of docs) {
-    const download = el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Download ${d.label} (PDF)`, title: 'Download PDF' }, [icon('download', 15)])
-    download.addEventListener('click', () => downloadDocument(d, download, $('done-status')))
-    grid.appendChild(el('div', { class: 'done-card' }, [
-      el('div', { class: 'tile' }, [icon('file', 16)]),
-      el('div', { class: 'grow' }, [el('div', { class: 'name', text: d.label }), el('div', { class: 'meta', text: d.company_signs ? 'Signed by you · Anduin signs after HR’s review' : 'Signed by you' })]),
-      download,
-    ]))
-  }
+  if (!PREVIEW) for (const d of docs) grid.append(...docCard(d, { status: $('done-status') }))
   $('done').hidden = false
   window.scrollTo(0, 0)
 }
 
 /** A link already submitted, opened again: the last screen, with the downloads. */
 function renderSubmitted(state) {
-  displayName = state.display_name || ''
-  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label, company_signs: !!d.company_signs }))
-  show('form-wrap')
+  showWho(state.display_name)
+  docs = (state.documents || []).map((d) => ({ n: d.n, label: d.label }))
+  steps = [...(state.asks_questions ? [{ kind: 'form' }] : []), ...(docs.length ? [{ kind: 'sign' }] : []), { kind: 'finish' }]
+  show('form')
   renderDone()
 }
 
